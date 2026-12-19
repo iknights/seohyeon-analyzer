@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사람별 재생</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #14161a; color: #e6e8eb;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  }
+  header { padding: 10px 16px; border-bottom: 1px solid #2a2e35; }
+  header h1 { margin: 0; font-size: 16px; }
+  header p { margin: 2px 0 0; color: #9aa2ad; font-size: 12px; }
+  main { display: flex; gap: 12px; padding: 12px 16px; }
+  #left { flex: 1 1 auto; min-width: 0; }
+  #right { flex: 0 0 340px; display: flex; flex-direction: column; }
+  #stage {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    background: #000; overflow: hidden;
+  }
+  #stage video, #stage #yt, #stage iframe {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+  }
+  #boxes {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    cursor: pointer;
+  }
+  #notice {
+    position: absolute; left: 8px; bottom: 8px; padding: 4px 8px;
+    background: rgba(0, 0, 0, .7); font-size: 12px; display: none;
+  }
+  #controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 0;
+  }
+  #seek { flex: 1 1 200px; }
+  button, select {
+    background: #262a31; color: inherit; border: 1px solid #3a404a;
+    border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #323843; }
+  #play { min-width: 64px; }
+  #clock { font-variant-numeric: tabular-nums; min-width: 110px; }
+  #selected {
+    padding: 8px 10px; margin-bottom: 8px; border: 1px solid #2a2e35;
+    border-radius: 4px; min-height: 64px;
+  }
+  #selected b { font-size: 15px; }
+  #filters {
+    display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px;
+    color: #9aa2ad; margin-bottom: 6px;
+  }
+  #count { font-size: 12px; color: #9aa2ad; margin-bottom: 4px; }
+  #list {
+    flex: 1 1 auto; overflow-y: auto; max-height: calc(100vh - 440px);
+    min-height: 160px;
+    border: 1px solid #2a2e35; border-radius: 4px;
+  }
+  .tag {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border-bottom: 1px solid #22262c; cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .tag:hover { background: #1f232a; }
+  .tag.on { background: #2b3340; }
+  .tag.now .name { text-decoration: underline; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .name { flex: 1; font-weight: 600; }
+  .span { color: #9aa2ad; }
+  .badge {
+    font-size: 11px; padding: 0 5px; border-radius: 3px;
+    border: 1px solid #3a404a; color: #9aa2ad; white-space: nowrap;
+  }
+  .badge.CONFIRMED_CANDIDATE { color: #7ee2a8; border-color: #2f6b4a; }
+  .badge.CANDIDATE { color: #e8d27a; border-color: #6b5f2f; }
+  .badge.REVIEW_NEEDED { color: #f0907a; border-color: #6b382f; }
+  #segs { margin-top: 6px; max-height: 150px; overflow-y: auto; }
+  .seg {
+    padding: 2px 4px; cursor: pointer; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .seg:hover { background: #1f232a; }
+  .seg.now { background: #2b3340; }
+  .len { color: #9aa2ad; }
+  .off .name, .off .span { color: #7d8590; }
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    #right { flex-basis: auto; }
+    #list { max-height: 40vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p>
+    영상 속 사람을 누르면 그 사람의 구간을 처음부터 재생한다. 오른쪽
+    목록에서 사람을 누르면 그 사람이 나온 구간을 차례로 재생한다.
+    <span id="mode">번호는 자동으로 읽은 것이라 틀릴 수 있다. "확정
+    후보"도 사람이 확인하기 전의 값이다.</span>
+  </p>
+</header>
+<main>
+  <div id="left">
+    <div id="stage">
+      <video id="video" playsinline preload="metadata"></video>
+      <div id="yt"></div>
+      <canvas id="boxes"></canvas>
+      <div id="notice"></div>
+    </div>
+    <div id="controls">
+      <button id="play">재생</button>
+      <input id="seek" type="range" step="0.1">
+      <span id="clock"></span>
+      <select id="rate" title="재생 속도">
+        <option value="0.25">0.25배</option>
+        <option value="0.5">0.5배</option>
+        <option value="1" selected>1배</option>
+        <option value="2">2배</option>
+      </select>
+      <select id="source" title="재생기">
+        <option value="youtube">YouTube 재생기</option>
+        <option value="local">받은 영상 파일</option>
+      </select>
+    </div>
+  </div>
+  <div id="right">
+    <div id="selected"></div>
+    <div id="filters">
+      <label><input id="onIce" type="checkbox" checked> 빙판 위만</label>
+      <label><input id="numbered" type="checkbox"> 번호 있는 사람만</label>
+      <label>구간 끝에서
+        <select id="atEnd">
+          <option value="next" selected>다음 구간으로</option>
+          <option value="stop">멈춤</option>
+          <option value="go">계속 재생</option>
+        </select>
+      </label>
+      <label><input id="solo" type="checkbox">
+        고른 사람만 표시</label>
+      <label>최소 길이
+        <select id="minLen">
+          <option value="0">전체</option>
+          <option value="1" selected>1초</option>
+          <option value="3">3초</option>
+          <option value="5">5초</option>
+          <option value="10">10초</option>
+        </select>
+      </label>
+    </div>
+    <div id="count"></div>
+    <div id="list"></div>
+  </div>
+</main>
+<script>
+// 분석 결과. viewer.py가 이 줄을 실제 값으로 바꿔 넣는다.
+const DATA = /*DATA*/null;
+
+const $ = (id) => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const state = {
+  selected: null, player: null, visible: [], shown: new Set(),
+};
+
+// ---- 표시 도구 -----------------------------------------------------
+
+function clock(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1);
+}
+
+// Track 번호마다 다른 색. 확인용 이미지(m2.py)와 같은 규칙이다.
+function color(id, alpha) {
+  const hue = ((id * 47) % 180) * 2;
+  return "hsla(" + hue + ", 90%, 60%, " + (alpha ?? 1) + ")";
+}
+
+// ---- 재생기 --------------------------------------------------------
+// 두 재생기 모두 "영상 파일 시각(초)"으로 다룬다. YouTube 시각은
+// 파일 시각 + youtubeOffset이다.
+
+class LocalPlayer {
+  constructor(onReady, onError) {
+    this.video = $("video");
+    this.video.style.display = "block";
+    this.video.src = location.protocol === "file:"
+      ? DATA.videoFile : DATA.videoUrl;
+    this.video.muted = true;
+    this.video.addEventListener("loadedmetadata", onReady, { once: true });
+    this.video.addEventListener("error", onError, { once: true });
+  }
+  time() { return this.video.currentTime; }
+  seek(t) { this.video.currentTime = t; }
+  play() { this.video.play(); }
+  pause() { this.video.pause(); }
+  paused() { return this.video.paused; }
+  rate(r) { this.video.playbackRate = r; }
+  destroy() {
+    this.video.pause();
+    this.video.removeAttribute("src");
+    this.video.load();
+    this.video.style.display = "none";
+  }
+}
+
+class YoutubePlayer {
+  constructor(onReady, onError) {
+    this.offset = DATA.youtubeOffset;
+    this.lastTime = DATA.range.start;
+    this.lastAt = 0;
+    this.speed = 1;
+    const make = () => {
+      this.yt = new YT.Player("yt", {
+        videoId: DATA.youtubeId,
+        playerVars: {
+          controls: 0, disablekb: 1, rel: 0, playsinline: 1,
+          start: Math.floor(DATA.range.start + this.offset),
+        },
+        events: {
+          onReady: () => { this.yt.mute(); onReady(); },
+          onError: (e) => onError(e.data),
+        },
+      });
+    };
+    if (window.YT && YT.Player) {
+      make();
+    } else {
+      window.onYouTubeIframeAPIReady = make;
+      const script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api";
+      script.onerror = () => onError("api");
+      document.head.appendChild(script);
+    }
+  }
+  // YouTube가 알려 주는 시각은 띄엄띄엄 바뀐다. 재생 중에는 마지막
+  // 값에서 흐른 시간만큼 더해 박스가 매끄럽게 움직이게 한다.
+  time() {
+    // 재생을 시작하기 전에는 YouTube가 0을 알려 주므로 마지막으로
+    // 이동한 시각을 쓴다.
+    const playerState = this.yt.getPlayerState();
+    if (playerState === -1 || playerState === 5) return this.lastTime;
+    const reported = this.yt.getCurrentTime() - this.offset;
+    const now = performance.now();
+    if (reported !== this.lastTime || this.paused()) {
+      this.lastTime = reported;
+      this.lastAt = now;
+      return reported;
+    }
+    const drift = Math.min(0.5, (now - this.lastAt) / 1000 * this.speed);
+    return reported + drift;
+  }
+  seek(t) {
+    this.yt.seekTo(t + this.offset, true);
+    this.lastTime = t;
+    this.lastAt = performance.now();
+  }
+  play() { this.yt.playVideo(); }
+  pause() { this.yt.pauseVideo(); }
+  paused() { return this.yt.getPlayerState() !== 1; }
+  rate(r) { this.speed = r; this.yt.setPlaybackRate(r); }
+  destroy() {
+    if (this.yt && this.yt.destroy) this.yt.destroy();
+    // destroy가 #yt 자리를 비우므로 다시 만든다.
+    if (!$("yt")) {
+      const div = document.createElement("div");
+      div.id = "yt";
+      $("stage").insertBefore(div, $("boxes"));
+    }
+  }
+}
+
+// YouTube 재생기가 이 시간 안에 준비되지 않으면 받은 파일로 넘어간다.
+const YOUTUBE_WAIT_MS = 8000;
+
+function notice(text) {
+  $("notice").textContent = text;
+  $("notice").style.display = text ? "block" : "none";
+}
+
+// message: 재생기가 준비된 뒤에도 남겨 둘 안내문.
+function usePlayer(kind, startAt, message) {
+  if (state.player) state.player.destroy();
+  state.player = null;
+  $("source").value = kind;
+  let settled = false;
+  const ready = () => {
+    if (settled) return;
+    settled = true;
+    state.player = player;
+    player.rate(Number($("rate").value));
+    player.seek(startAt);
+    if (query.get("play") === "1") player.play();
+    // 이동하는 중에 재생기가 오류를 내 다른 재생기로 넘어갔으면
+    // 여기서 끝낸다.
+    if (state.player !== player) return;
+    notice(message || "");
+    refresh();
+  };
+  // 준비된 뒤에 나는 오류도 받는다. 퍼가기가 막힌 영상은 재생기가
+  // 준비되었다고 알린 다음에 오류를 낸다.
+  const failed = (code) => {
+    if (settled && state.player !== player) return;
+    settled = true;
+    if (kind === "youtube") {
+      state.player = null;
+      player.destroy();
+      // 퍼가기가 막힌 영상이거나 접속할 수 없을 때는 받은 파일로 본다.
+      usePlayer("local", startAt, "YouTube 재생기를 쓸 수 없어 받은"
+        + " 영상 파일로 재생한다 (오류 " + code + ")");
+    } else {
+      notice("영상 파일을 열 수 없다: " + DATA.videoFile);
+    }
+  };
+  const player = kind === "youtube"
+    ? new YoutubePlayer(ready, failed) : new LocalPlayer(ready, failed);
+  if (kind === "youtube") {
+    // 접속이 막혀 응답이 없을 때 빈 화면으로 기다리지 않게 한다.
+    setTimeout(() => {
+      if (!settled) failed("응답 없음");
+    }, YOUTUBE_WAIT_MS);
+  }
+}
+
+// ---- 박스 그리기 ---------------------------------------------------
+
+// 시각 t에서 Track의 박스. 표본 사이는 곧게 잇는다. 없으면 null.
+function boxAt(track, t) {
+  const b = track.b;
+  if (t < b[0][0] - 0.06 || t > b[b.length - 1][0] + 0.06) return null;
+  let lo = 0;
+  let hi = b.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (b[mid][0] <= t) lo = mid; else hi = mid;
+  }
+  const a = b[lo];
+  const c = b[hi];
+  // 표본 사이가 멀면(놓친 구간) 그 사이에는 그리지 않는다.
+  if (c[0] - a[0] > DATA.maxGap && t > a[0] + 0.06 && t < c[0] - 0.06) {
+    return null;
+  }
+  const k = c[0] === a[0]
+    ? 0 : Math.min(1, Math.max(0, (t - a[0]) / (c[0] - a[0])));
+  return [1, 2, 3, 4].map((i) => a[i] + (c[i] - a[i]) * k);
+}
+
+// 영상은 16:9 무대 안에 비율을 지켜 들어간다. 프레임 좌표를 화면
+// 좌표로 바꾸는 배율과 여백을 구한다.
+function layout() {
+  const canvas = $("boxes");
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const scale = Math.min(w / DATA.video.width, h / DATA.video.height);
+  return {
+    scale,
+    left: (w - DATA.video.width * scale) / 2 + DATA.offset.x * scale,
+    top: (h - DATA.video.height * scale) / 2 + DATA.offset.y * scale,
+  };
+}
+
+// ---- 사람 ----------------------------------------------------------
+
+// 사람 번호 → 사람. 사람 하나는 같은 사람으로 묶인 Track들이다.
+const PEOPLE = new Map(DATA.people.map((p) => [p.id, p]));
+for (const p of DATA.people) {
+  p.total = p.segs.reduce((sum, s) => sum + s[1] - s[0], 0);
+}
+const STATUS = {
+  CONFIRMED_CANDIDATE: "확정 후보",
+  CANDIDATE: "후보",
+  REVIEW_NEEDED: "확인 필요",
+  UNKNOWN: "미확인",
+};
+
+function person(id) {
+  return PEOPLE.get(id) || null;
+}
+
+function shownPeople() {
+  const onIce = $("onIce").checked;
+  const numbered = $("numbered").checked;
+  const minLen = Number($("minLen").value);
+  return DATA.people.filter((p) =>
+    (!onIce || p.on === "on_ice") && (!numbered || p.number !== null)
+    && p.total >= minLen);
+}
+
+// 시각 t가 든 구간의 번호. 구간 사이라면 바로 앞 구간, 없으면 -1.
+function segmentAt(p, t) {
+  let found = -1;
+  for (let i = 0; i < p.segs.length; i += 1) {
+    if (p.segs[i][0] <= t + 0.05) found = i;
+  }
+  return found;
+}
+
+function draw(t) {
+  const canvas = $("boxes");
+  const ratio = window.devicePixelRatio || 1;
+  const w = Math.round(canvas.clientWidth * ratio);
+  const h = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+  const view = layout();
+  const solo = $("solo").checked && state.selected !== null;
+  state.visible = [];
+  for (const track of DATA.tracks) {
+    if (!state.shown.has(track.p)) continue;
+    const box = boxAt(track, t);
+    if (!box) continue;
+    const picked = track.p === state.selected;
+    if (solo && !picked) continue;
+    const x = view.left + box[0] * view.scale;
+    const y = view.top + box[1] * view.scale;
+    const bw = (box[2] - box[0]) * view.scale;
+    const bh = (box[3] - box[1]) * view.scale;
+    state.visible.push({ id: track.p, x, y, w: bw, h: bh });
+    const dim = state.selected !== null && !picked;
+    ctx.lineWidth = picked ? 4 : 2;
+    ctx.strokeStyle = color(track.p, dim ? 0.35 : 1);
+    ctx.strokeRect(x, y, bw, bh);
+    if (picked) {
+      ctx.fillStyle = color(track.p, 0.15);
+      ctx.fillRect(x, y, bw, bh);
+    }
+    if (!dim) {
+      ctx.font = (picked ? "bold 15px" : "12px") + " sans-serif";
+      const label = PEOPLE.get(track.p).short;
+      const tw = ctx.measureText(label).width + 6;
+      ctx.fillStyle = "rgba(0, 0, 0, .6)";
+      ctx.fillRect(x, y - 18, tw, 18);
+      ctx.fillStyle = color(track.p);
+      ctx.fillText(label, x + 3, y - 5);
+    }
+  }
+}
+
+// ---- 사람 목록 -----------------------------------------------------
+
+function renderList() {
+  const people = shownPeople();
+  state.shown = new Set(people.map((p) => p.id));
+  const list = $("list");
+  list.textContent = "";
+  for (const p of people) {
+    const row = document.createElement("div");
+    row.className = "tag" + (p.on === "on_ice" ? "" : " off");
+    row.dataset.id = p.id;
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = color(p.id);
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = p.label;
+    const span = document.createElement("span");
+    span.className = "span";
+    span.textContent = "구간 " + p.segs.length + "개";
+    const len = document.createElement("span");
+    len.className = "len";
+    len.textContent = p.total.toFixed(1) + "초";
+    row.append(dot, name, span, len);
+    if (p.status) {
+      const badge = document.createElement("span");
+      badge.className = "badge " + p.status;
+      badge.textContent = STATUS[p.status];
+      row.append(badge);
+    }
+    row.addEventListener("click", () => select(p.id, 0));
+    list.appendChild(row);
+  }
+  $("count").textContent = "사람 " + people.length + "명 (전체 "
+    + DATA.people.length + "명, Track " + DATA.tracks.length + "개)";
+  markSelected();
+}
+
+function markSelected() {
+  for (const row of $("list").children) {
+    row.classList.toggle("on", Number(row.dataset.id) === state.selected);
+  }
+  const p = person(state.selected);
+  const box = $("selected");
+  box.textContent = "";
+  if (!p) {
+    box.textContent = "고른 사람이 없다. 영상 속 사람이나 목록의 사람을"
+      + " 누른다.";
+    return;
+  }
+  const head = document.createElement("b");
+  head.textContent = p.label;
+  head.style.color = color(p.id);
+  const kind = { on_ice: "빙판 위", off_ice: "빙판 밖", unknown: "미판정" };
+  const info = document.createElement("div");
+  info.textContent = "구간 " + p.segs.length + "개 · "
+    + p.total.toFixed(1) + "초 · " + kind[p.on]
+    + (p.status ? " · " + STATUS[p.status] : "")
+    + " · Track " + p.tracks.length + "개";
+  const again = document.createElement("button");
+  again.textContent = "첫 구간부터";
+  again.addEventListener("click", () => select(p.id, 0));
+  const clear = document.createElement("button");
+  clear.textContent = "선택 해제";
+  clear.style.marginLeft = "6px";
+  clear.addEventListener("click", () => select(null, null));
+  const segs = document.createElement("div");
+  segs.id = "segs";
+  p.segs.forEach((s, i) => {
+    const item = document.createElement("div");
+    item.className = "seg";
+    item.dataset.index = i;
+    item.textContent = (i + 1) + ". " + clock(s[0]) + " ~ " + clock(s[1])
+      + " (" + (s[1] - s[0]).toFixed(1) + "초)"
+      + (s[2] ? " · " + STATUS[s[2]] : "");
+    item.addEventListener("click", () => select(p.id, i));
+    segs.appendChild(item);
+  });
+  box.append(head, info, again, clear, segs);
+}
+
+// 사람을 고른다. index가 숫자면 그 구간의 처음으로 가서 재생한다.
+function select(id, index) {
+  state.selected = id;
+  markSelected();
+  const row = $("list").querySelector('.tag[data-id="' + id + '"]');
+  if (row) row.scrollIntoView({ block: "nearest" });
+  const p = person(id);
+  if (p && index !== null && p.segs[index] && state.player) {
+    state.player.seek(p.segs[index][0]);
+    state.player.play();
+  }
+}
+
+// ---- 조작 ----------------------------------------------------------
+
+$("boxes").addEventListener("click", (event) => {
+  const rect = $("boxes").getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  // 겹친 박스 중에는 가장 작은 것(앞사람에 가려지지 않은 쪽)을 고른다.
+  const hits = state.visible
+    .filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
+    .sort((a, b) => a.w * a.h - b.w * b.h);
+  if (hits.length) {
+    // 누른 사람의 지금 구간을 처음부터 재생한다.
+    const p = person(hits[0].id);
+    const at = state.player ? state.player.time() : DATA.range.start;
+    select(p.id, Math.max(0, segmentAt(p, at)));
+  } else {
+    toggle();
+  }
+});
+
+function toggle() {
+  const p = state.player;
+  if (!p) return;
+  if (p.paused()) p.play(); else p.pause();
+}
+
+$("play").addEventListener("click", toggle);
+$("seek").addEventListener("input", () => {
+  if (state.player) state.player.seek(Number($("seek").value));
+});
+$("rate").addEventListener("change", () => {
+  if (state.player) state.player.rate(Number($("rate").value));
+});
+$("source").addEventListener("change", () => {
+  const at = state.player ? state.player.time() : DATA.range.start;
+  usePlayer($("source").value, at);
+});
+for (const id of ["onIce", "numbered", "minLen"]) {
+  $(id).addEventListener("change", renderList);
+}
+document.addEventListener("keydown", (event) => {
+  if (["INPUT", "SELECT", "BUTTON"].includes(event.target.tagName)) return;
+  const p = state.player;
+  if (!p) return;
+  if (event.code === "Space") { toggle(); event.preventDefault(); }
+  if (event.code === "ArrowLeft") p.seek(Math.max(0, p.time() - 2));
+  if (event.code === "ArrowRight") p.seek(p.time() + 2);
+});
+
+// 고른 사람의 구간이 끝났을 때: 다음 구간으로 가거나 멈춘다.
+function atSegmentEnd(player, t) {
+  const p = person(state.selected);
+  const mode = $("atEnd").value;
+  if (!p || mode === "go" || player.paused()) return;
+  const i = segmentAt(p, t);
+  if (i < 0) return;
+  const end = p.segs[i][1];
+  if (t <= end + 0.15 || t >= end + 1.5) return;
+  if (mode === "next" && i + 1 < p.segs.length) {
+    player.seek(p.segs[i + 1][0]);
+  } else {
+    player.pause();
+    player.seek(end);
+  }
+}
+
+// 재생기의 현재 시각에 맞춰 박스, 시계, 목록 표시를 고친다.
+function refresh() {
+  const p = state.player;
+  if (p) {
+    const t = p.time();
+    draw(t);
+    $("play").textContent = p.paused() ? "재생" : "멈춤";
+    $("clock").textContent = clock(t) + " / " + clock(DATA.range.end);
+    if (document.activeElement !== $("seek")) $("seek").value = t;
+    atSegmentEnd(p, t);
+    const now = new Set(state.visible.map((b) => b.id));
+    for (const row of $("list").children) {
+      row.classList.toggle("now", now.has(Number(row.dataset.id)));
+    }
+    const picked = person(state.selected);
+    const segs = document.getElementById("segs");
+    if (picked && segs) {
+      for (const item of segs.children) {
+        const s = picked.segs[Number(item.dataset.index)];
+        item.classList.toggle("now", t >= s[0] - 0.05 && t <= s[1] + 0.05);
+      }
+    }
+  }
+}
+
+function tick() {
+  refresh();
+  requestAnimationFrame(tick);
+}
+
+// ---- 시작 ----------------------------------------------------------
+
+$("title").textContent = DATA.title + " · 사람별 재생";
+$("seek").min = DATA.range.start;
+$("seek").max = DATA.range.end;
+if (!DATA.grouped) {
+  $("mode").textContent = "아직 사람으로 묶지 않은 결과다. 목록의 한 줄은"
+    + " 한 사람이 화면에 이어서 잡힌 구간(Track)이다.";
+  $("numbered").parentElement.style.display = "none";
+}
+renderList();
+// 주소로 시작 위치와 재생기를 정할 수 있다:
+// ?t=630&player=local&person=3&play=1 (track=12는 그 Track의 사람)
+const startAt = Number(query.get("t")) || DATA.range.start;
+let kind = query.get("player");
+if (kind !== "local" && kind !== "youtube") {
+  // 파일을 직접 연 화면(file://)에서는 YouTube 재생기가 동작하지 않는다.
+  kind = DATA.youtubeId && location.protocol !== "file:"
+    ? "youtube" : "local";
+}
+if (!DATA.youtubeId) $("source").querySelector("option").disabled = true;
+usePlayer(kind, startAt);
+if (query.get("person")) select(Number(query.get("person")), null);
+if (query.get("track")) {
+  const found = DATA.tracks.find(
+    (t) => t.id === Number(query.get("track")));
+  if (found) select(found.p, null);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# 경기별 설정 예시. 경기마다 이 파일을 복사해 값을 채운다.
+match_id: 2026-polaris-u15-redlion-whitesharks
+
+video:
+  # 영상 파일. 상대 경로는 이 설정 파일 위치 기준이다. 파일이 없으면
+  # 아래 youtube_id의 영상을 이 위치에 내려받는다.
+  path: ../data/2026-polaris-u15-redlion-whitesharks.mp4
+  # 같은 경기의 YouTube 영상 ID (주소의 v= 뒤 11자)
+  youtube_id: c24OipW5j-M
+  # YouTube 시각 = 영상 파일 시각 + 이 값(초). YouTube에서 받은
+  # 파일은 0이다. 따로 받은 원본 파일이 YouTube 영상보다 30초 먼저
+  # 시작하면 -30.
+  youtube_offset_sec: 0.0
+
+# 검은 띠를 뺀 실제 영상 영역(픽셀). 띠가 있을 때만 적는다.
+# 이 영상은 1920x1080 전체가 영상이라 적지 않는다.
+# video_area: {x: 0, y: 140, w: 1920, h: 800}
+
+# 점수판 영역(전체 화면 기준 픽셀). 없으면 이 항목을 지운다.
+# 받은 영상의 미리보기 이미지에서 잰 값이다.
+scoreboard_area: {x: 35, y: 12, w: 575, h: 155}
+
+teams:
+  our:
+    name: 레드라이언
+    # 유니폼 대표 색 [R, G, B]. 여러 개 적을 수 있다.
+    colors:
+      - [200, 30, 40]
+    # 로스터를 받으면 채운다. 예: - {number: 72, name: 선수이름}
+    # 비어 있으면 번호의 로스터 검증을 하지 않는다.
+    roster: []
+  opponent:
+    name: 화이트샤크스
+    colors:
+      - [240, 240, 240]
+    roster: []
