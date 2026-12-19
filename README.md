@@ -82,7 +82,7 @@ uv venv --seed --python 3.12 .venv
 | `seohyeon_analyzer/` | 분석 코드 |
 | `tests/` | 테스트. 영상은 테스트가 직접 만들어 쓴다 |
 | `configs/` | 경기별 설정 파일. `example_match.yaml`을 복사해 쓴다 |
-| `data/` | 내려받은 영상과 중간 결과. 저장소에 넣지 않는다 |
+| `data/` | 영상 파일과 중간 결과. 저장소에 넣지 않는다 |
 | `models/` | 모델 가중치 파일. 저장소에 넣지 않는다 |
 | `tools/` | 준비용 도구. 등번호 모델을 ONNX로 바꾸는 도구가 있다 |
 
@@ -94,10 +94,9 @@ uv venv --seed --python 3.12 .venv
 | `video_area.py` | 위아래·좌우 검은 띠를 뺀 실제 영상 영역을 찾는다 |
 | `match_config.py` | 경기별 설정(영상, YouTube 시각 차이, 영상·점수판 영역, 팀 색, 로스터) 읽기와 검증 |
 | `geometry.py` | 화면 영역 사각형 |
-| `youtube_link.py` | YouTube 주소에서 영상 ID 뽑기, 재생 시각이 붙은 주소 만들기 |
-| `match_lookup.py` | YouTube 주소로 경기 설정과 영상 파일 찾기, 설정 자동 생성, 프레임 입력 열기, 미리보기 이미지 |
-| `youtube_download.py` | YouTube 주소의 영상을 `data/`에 내려받기(yt-dlp) |
-| `__main__.py` | 명령줄 실행. 주소의 영상을 받아 상태를 확인한다 |
+| `youtube_link.py` | 설정의 YouTube 영상 ID 확인, 재생 시각이 붙은 주소 만들기(재생 화면용) |
+| `match_lookup.py` | 영상 파일(또는 경기 ID)로 경기 설정 찾기, 설정 자동 생성, 프레임 입력 열기, 미리보기 이미지 |
+| `__main__.py` | 명령줄 실행. 영상 파일의 경기 설정을 준비하고 상태를 확인한다 |
 | `models.py` | 모델 가중치 파일 받기와 내용 확인(SHA-256), 이용조건 표 |
 | `person_detector.py` | S1 사람 검출. YOLOX ONNX 모델, 화면을 나눠 먼 사람까지 찾는다 |
 | `ice_mask.py` | S2 경기 인원 필터. 빙판 영역 찾기, 발 아래가 빙판인지로 빙판 위 여부 판정 |
@@ -111,58 +110,51 @@ uv venv --seed --python 3.12 .venv
 | `identity.py` | S7 신원 확정과 S8 사람별 태그. 같은 번호·이어지는 Track을 한 사람으로 묶고 등장 구간을 만든다 |
 | `m5.py` | M3~M5 실행. M2 위에 팀 분류, 등번호 인식, 묶기를 돌려 사람 목록을 쓴다 |
 | `edits.py` | 사람이 직접 지정한 팀·번호. 수정 내용을 따로 저장하고 사람 목록에 반영한다 |
-| `run.py` | 한 번에 실행. 영상 받기부터 재생 화면까지 차례로 돌린다 |
+| `run.py` | 한 번에 실행. 경기 설정 준비부터 재생 화면까지 차례로 돌린다 |
 | `viewer.py`, `viewer_template.html` | 사람별 재생 화면. 분석 결과를 재생기와 사람 목록으로 보여 준다 |
 
-## YouTube 주소로 분석하기
+## 영상 파일로 분석하기
 
-YouTube 주소를 넣으면 영상을 내려받아 분석 입력으로 쓴다.
+입력은 이미 가지고 있는 영상 파일이다. 이 프로그램은 YouTube 주소를
+받지 않고 영상을 내려받지 않는다(2026-12-19 결정).
 
 ```bash
-.venv/bin/python -m seohyeon_analyzer "https://youtu.be/c24OipW5j-M" \
+.venv/bin/python -m seohyeon_analyzer data/경기.mp4 \
   --preview data/preview --out data/summary.json
 ```
 
-내려받기에는 자바스크립트 실행 환경(node 또는 deno)이 설치되어 있어야
-한다. yt-dlp가 YouTube 주소를 푸는 데 쓴다. 없으면 받는 도중 403 오류가
-난다. macOS는 `brew install node`, Windows는
-`winget install OpenJS.NodeJS.LTS`로 설치한다.
-
 이 명령이 하는 일:
 
-1. 주소에서 영상 ID를 뽑아 `configs/`에서 `video.youtube_id`가 같은
-   경기 설정을 찾는다. 없으면 `configs/<영상 ID>.yaml`을 만든다. 팀
+1. `configs/`에서 `video.path`가 그 파일인 경기 설정을 찾는다. 없으면
+   `configs/<경기 ID>.yaml`을 만든다. 경기 ID는 영상 파일 이름에서
+   만든다(글자, 숫자, `-`, `_`, `.` 밖의 글자는 `_`로 바꾼다). 팀
    이름, 색, 로스터는 이 파일에 직접 채운다.
-2. 설정의 `video.path`에 영상 파일이 없으면 YouTube에서 내려받는다.
-   소리 없는 영상만 받고, H.264 1080p를 먼저 고른다. 이미 있으면 받지
-   않는다.
-3. 영상 요약(길이, 크기, 초당 프레임 수)을 JSON으로 낸다. `--preview`를
+2. 영상 요약(길이, 크기, 초당 프레임 수)을 JSON으로 낸다. `--preview`를
    주면 영상 전체에서 고르게 뽑은 프레임을 이미지로 쓰고, 그 프레임에서
    찾은 영상 영역(검은 띠 제외)을 요약에 넣는다.
 
+설정이 이미 있는 경기는 파일 경로 대신 경기 ID로도 가리킬 수 있다
+(예: `.venv/bin/python -m seohyeon_analyzer gpQ2iJriMJM`). 아래의 모든
+명령이 같다.
+
 | 선택 항목 | 내용 |
 |---|---|
-| `--no-download` | 설정을 만들거나 영상을 받지 않고 확인만 한다 |
-| `--max-height 720` | 받을 영상의 최대 세로 크기. 기본 1080 |
 | `--preview 폴더` | 미리보기 이미지를 쓸 폴더 |
 | `--preview-count 6` | 미리보기 프레임 수 |
 | `--out 파일` | 요약을 쓸 JSON 파일. 없으면 화면에 낸다 |
 | `--configs 폴더` | 경기별 설정 폴더. 기본 `configs` |
 
-종료 값은 0 정상, 1 영상 파일 없음(`--no-download`일 때), 2 주소가
-틀렸거나 경기 설정 없음, 3 내려받기 실패다. 받는 주소 형태는
-`watch?v=`, `youtu.be/`, `/live/`, `/shorts/`, `/embed/`와 11자 영상
-ID다.
+종료 값은 0 정상, 1 설정이 가리키는 영상 파일 없음, 2 경기를 정할 수
+없음(영상 파일도 경기 ID도 아니거나, 같은 이름의 설정이 다른 영상을
+가리킴)이다.
 
-내려받은 영상의 취급:
+영상 파일의 취급:
 
-- PoC 내부 검증에만 쓴다. `data/` 아래에만 두고 저장소에 넣거나 밖으로
-  내보내지 않는다. 영상을 잘라 만든 파일을 제공하지 않는다.
-- 서비스에 넣기 전에 YouTube 이용조건과 권리자 허락을 따로 검토해야
-  한다(스펙 15번·18번).
-- 주최 측·촬영자에게서 받은 원본 파일이 있으면 설정의 `video.path`
-  위치에 두면 된다. 그 파일을 그대로 쓰고 내려받지 않는다. 원본이
-  YouTube 영상과 시작 시각이 다르면 `video.youtube_offset_sec`를 적는다.
+- `data/` 아래에 두면 저장소에 들어가지 않는다. 영상을 저장소에 넣거나
+  밖으로 내보내지 않는다. 영상을 잘라 만든 파일을 제공하지 않는다.
+- 설정의 `video.youtube_id`는 없어도 된다. 적어 두면 재생 화면에서
+  YouTube 재생기를 고를 수 있다. 파일이 YouTube 영상과 시작 시각이
+  다르면 `video.youtube_offset_sec`를 적는다.
 
 코드에서 쓸 때:
 
@@ -173,7 +165,7 @@ from seohyeon_analyzer.match_lookup import (
 )
 from seohyeon_analyzer.youtube_download import download_source_video
 
-config = find_match_config("https://youtu.be/c24OipW5j-M", "configs")
+config = find_match_config("data/경기.mp4", "configs")
 download_source_video(config)  # 파일이 있으면 아무것도 하지 않는다
 source = open_match_source(config, sample_fps=5)
 for frame in source.frames():
@@ -187,7 +179,7 @@ for frame in source.frames():
 
 ```bash
 .venv/bin/python -m seohyeon_analyzer.models     # 모델 받기 (최초 1회)
-.venv/bin/python -m seohyeon_analyzer.m1 "https://youtu.be/c24OipW5j-M" \
+.venv/bin/python -m seohyeon_analyzer.m1 data/경기.mp4 \
   --start 600 --end 900
 ```
 
@@ -239,7 +231,7 @@ Flickr 이용조건을 따른다.
 잡힌 구간이다.
 
 ```bash
-.venv/bin/python -m seohyeon_analyzer.m2 "https://youtu.be/c24OipW5j-M" \
+.venv/bin/python -m seohyeon_analyzer.m2 data/경기.mp4 \
   --start 600 --end 900
 ```
 
@@ -274,14 +266,14 @@ Flickr 이용조건을 따른다.
 
 ## 한 번에 실행하기
 
-주소 하나로 영상 받기, 분석, 재생 화면까지 이어서 실행한다.
+영상 파일 하나로 분석과 재생 화면까지 이어서 실행한다.
 
 ```bash
-.venv/bin/python -m seohyeon_analyzer.run "https://youtu.be/gpQ2iJriMJM" \
+.venv/bin/python -m seohyeon_analyzer.run data/경기.mp4 \
   --start 1200 --end 1500
 ```
 
-경기 설정이 없으면 만들고, 영상과 사람 검출 모델이 없으면 받고,
+경기 설정이 없으면 만들고, 사람 검출 모델이 없으면 받고,
 M5까지 분석한 뒤 `http://127.0.0.1:8765/`에 사람별 재생 화면을 띄운다.
 등번호 모델(`models/parseq.onnx`)은 미리 만들어 두어야 한다(아래
 "등번호 모델 준비"). 없으면 `--no-numbers`로 번호 없이 돌릴 수 있다.
@@ -303,7 +295,7 @@ Track 조각을 "사람"으로 묶는다. M2까지 한 번에 다시 돌리면�
 마다 상의 색과 등번호를 뽑는다.
 
 ```bash
-.venv/bin/python -m seohyeon_analyzer.m5 "https://youtu.be/gpQ2iJriMJM" \
+.venv/bin/python -m seohyeon_analyzer.m5 data/경기.mp4 \
   --start 1200 --end 1500
 ```
 
@@ -431,7 +423,7 @@ Track 637개가 사람 343명으로, 563개가 291명으로 줄었다. 한 선�
 없고, 재생기가 그 사람의 구간으로 이동해 재생한다.
 
 ```bash
-.venv/bin/python -m seohyeon_analyzer.viewer "https://youtu.be/gpQ2iJriMJM"
+.venv/bin/python -m seohyeon_analyzer.viewer data/경기.mp4
 ```
 
 M5 결과(`data/m5/<경기 ID>/m5_result.json`)가 있으면 그것을, 없으면
@@ -525,3 +517,4 @@ M2 결과를 쓴다. 결과 파일 옆에 `viewer.html`을 만들고
 | v0.9.0 | 2026-12-19 | 등번호 모델을 PARSeq(ONNX, Apache-2.0)로 교체하고 등 가운데를 바짝 잘라 읽게 변경. 변환 도구(`tools/export_parseq_onnx.py`) 추가. rapidocr 의존성 제거. 한 번에 실행하는 명령(`run.py`) 추가 |
 | v0.10.0 | 2026-12-19 | 재생 화면에서 팀·번호 직접 지정(팀 미상, 미확인 포함). 같은 팀·번호는 한 사람으로 합침. 수정 내용은 `edits.json`에 따로 저장하고 재분석 뒤에도 남음 |
 | v0.11.0 | 2026-12-19 | 팀이 중간에 바뀐 Track(다른 선수로 옮겨 붙은 추적)을 그 자리에서 나눔. 데스크톱 앱 제공 계획 검토안 추가(`docs/plans/`) |
+| v0.12.0 | 2026-12-19 | 입력을 "이미 가지고 있는 영상 파일"로 확정. YouTube 주소 입력과 내려받기(`youtube_download.py`, yt-dlp)를 뺌. 경기는 영상 파일 경로나 경기 ID로 가리킨다 |

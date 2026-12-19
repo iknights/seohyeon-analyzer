@@ -1,6 +1,6 @@
 """사람별 재생 화면.
 
-  python -m seohyeon_analyzer.viewer <YouTube 주소>
+  python -m seohyeon_analyzer.viewer <영상 파일>
 
 분석 결과로 재생 화면(viewer.html)을 만들고 이 컴퓨터 안에서만
 열리는 주소로 띄운다. 사람으로 묶은 M5 결과(m5_result.json)가 있으면
@@ -33,7 +33,6 @@ from pathlib import Path
 from . import edits as edits_module
 from .match_config import MatchConfig
 from .match_lookup import MatchLookupError, find_match_config
-from .youtube_link import YoutubeLinkError
 
 _TEMPLATE = Path(__file__).with_name("viewer_template.html")
 _PLACEHOLDER = "/*DATA*/null"
@@ -398,7 +397,7 @@ def main(argv=None) -> int:
     prog="python -m seohyeon_analyzer.viewer",
     description="분석 결과를 사람별 재생 화면으로 띄운다.",
   )
-  parser.add_argument("link", help="YouTube 주소 또는 11자 영상 ID")
+  parser.add_argument("video", help="영상 파일 경로 또는 경기 ID")
   parser.add_argument("--configs", default="configs", help="경기 설정 폴더")
   parser.add_argument(
     "--result",
@@ -415,11 +414,11 @@ def main(argv=None) -> int:
   args = parser.parse_args(argv)
 
   try:
-    config = find_match_config(args.link, args.configs)
+    config = find_match_config(args.video, args.configs)
     result = args.result or default_result(config.match_id)
     html = build_viewer(result, config)
   except (
-    YoutubeLinkError, MatchLookupError, ViewerError, edits_module.EditError
+    MatchLookupError, ViewerError, edits_module.EditError
   ) as e:
     print(f"오류: {e}", file=sys.stderr)
     return 2

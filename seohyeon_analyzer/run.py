@@ -1,10 +1,10 @@
-"""주소 하나로 내려받기부터 재생 화면까지 한 번에 실행한다.
+"""영상 파일 하나로 분석부터 재생 화면까지 한 번에 실행한다.
 
-  python -m seohyeon_analyzer.run <YouTube 주소> --start 600 --end 900
+  python -m seohyeon_analyzer.run <영상 파일> --start 600 --end 900
 
 차례로 하는 일:
 
-1. 경기 설정이 없으면 만들고 영상이 없으면 내려받는다 (__main__.py)
+1. 영상 파일의 경기 설정이 없으면 만든다 (__main__.py)
 2. 사람 검출 모델이 없으면 받는다 (models.py)
 3. Tracking, 팀 분류, 등번호 인식, 사람 묶기를 돌린다 (m5.py)
 4. 사람별 재생 화면을 띄운다 (viewer.py)
@@ -23,9 +23,9 @@ from . import m5, models, viewer
 def main(argv=None) -> int:
   parser = argparse.ArgumentParser(
     prog="python -m seohyeon_analyzer.run",
-    description="주소의 영상을 받아 분석하고 사람별 재생 화면을 띄운다.",
+    description="영상 파일을 분석하고 사람별 재생 화면을 띄운다.",
   )
-  parser.add_argument("link", help="YouTube 주소 또는 11자 영상 ID")
+  parser.add_argument("video", help="영상 파일 경로 또는 경기 ID")
   parser.add_argument("--configs", default="configs", help="경기 설정 폴더")
   parser.add_argument("--start", type=float, default=0.0, help="시작(초)")
   parser.add_argument("--end", type=float, help="끝(초). 없으면 끝까지")
@@ -38,7 +38,7 @@ def main(argv=None) -> int:
   )
   parser.add_argument("--port", type=int, default=8765, help="서버 번호")
   args = parser.parse_args(argv)
-  common = [args.link, "--configs", args.configs]
+  common = [args.video, "--configs", args.configs]
 
   def step(title, run):
     print(f"== {title}", file=sys.stderr)

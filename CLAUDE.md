@@ -24,15 +24,17 @@
     막아 둔 영상은 YouTube 재생기로 볼 수 없다(오류 150). 첫 참고
     영상이 그렇다. PoC 재생 화면은 이때 받은 영상 파일을 재생한다.
     제품에서 어떻게 할지는 정해지지 않았다.
-- PoC 입력은 YouTube 주소다. 주소의 영상을 내려받아 분석한다
-  (2026-12-19 변경. 그 전에는 "원본 파일만 쓰고 내려받지 않는다"였다).
-  - 내려받은 파일은 PoC 내부 검증에만 쓴다. `data/` 아래에만 두고
-    저장소에 넣거나 밖으로 내보내지 않는다.
+- 입력은 사용자가 이미 가지고 있는 영상 파일이다. YouTube 주소를
+  입력으로 받지 않고 영상을 내려받지 않는다(2026-12-19 확정. 그
+  전에는 "YouTube 주소의 영상을 내려받아 분석한다"였다). 내려받기
+  코드(`youtube_download.py`, yt-dlp)는 v0.12.0에서 뺐다.
+  - 영상 파일은 `data/` 아래에 두고 저장소에 넣거나 밖으로 내보내지
+    않는다.
   - 영상을 잘라 만든 파일을 제공하지 않는다는 결정은 그대로다.
-  - 서비스에 넣기 전에 YouTube 이용조건과 권리자 허락을 따로
-    검토한다(스펙 15번·18번). 이 검토는 아직 하지 않았다.
-  - 주최 측·촬영자에게서 원본 파일을 받으면 그 파일을 먼저 쓴다.
-    YouTube 영상은 다시 인코딩되어 등번호 인식에 불리하다.
+  - 경기 설정의 `youtube_id`는 없어도 되는 값이다. 재생 화면의
+    YouTube 재생기에만 쓴다.
+  - 주최 측·촬영자에게서 받은 원본 파일이 YouTube에서 받은 것보다
+    등번호 인식에 유리하다(다시 인코딩되지 않아서).
 - PoC 언어는 Python이다. Linux, macOS, Windows에서 같은 코드로 돌아야
   한다.
 - 자동 결과는 `CONFIRMED_CANDIDATE`까지만 올린다. 번호를 모르면
@@ -41,13 +43,13 @@
 ## 현재 상태
 
 - 완료(v0.1.0): 프레임 입력부, 영상 영역 찾기, 경기별 설정.
-- 완료(v0.2.0): YouTube 주소로 경기 지정. 주소에서 영상 ID를 뽑아
-  경기 설정과 영상 파일을 찾는다(`match_lookup.py`). 분석 단계는
-  `open_match_source`로 프레임 입력을 연다.
-- 완료(v0.3.0): YouTube 주소의 영상 내려받기(`youtube_download.py`,
-  yt-dlp), 경기 설정 자동 생성, 확인용 미리보기 이미지.
-  `python -m seohyeon_analyzer <주소>` 한 번으로 이어진다.
-  내려받기에는 node나 deno가 설치되어 있어야 한다.
+- 완료(v0.2.0~v0.3.0, v0.12.0에서 바꿈): 영상 파일로 경기 지정.
+  영상 파일 경로(또는 경기 ID)로 경기 설정을 찾고, 없으면 파일
+  이름으로 경기 ID를 지어 설정을 만든다(`match_lookup.py`). 분석
+  단계는 `open_match_source`로 프레임 입력을 연다. 확인용 미리보기
+  이미지는 `python -m seohyeon_analyzer <영상 파일> --preview <폴더>`.
+  두 참고 영상의 파일과 설정은 그대로 쓴다(경기 ID
+  `2026-polaris-u15-redlion-whitesharks`, `gpQ2iJriMJM`).
 - 완료(v0.4.0): M1. S0 장면 유형(`scene.py`), S1 사람 검출
   (`person_detector.py`, YOLOX ONNX), S2 경기 인원 필터
   (`ice_mask.py`), 실행부(`m1.py`), 모델 받기(`models.py`).
@@ -60,10 +62,10 @@
   (`jersey.py`, PARSeq ONNX, Apache-2.0. v0.9.0에서 PP-OCR 대신 넣음),
   M5 같은 사람 묶기와 사람별 등장 구간(`identity.py`), 실행부
   (`m5.py`). 재생 화면이 사람 단위가 되었다.
-- 테스트 274개가 macOS(arm64)에서 통과했다. 등번호 모델 테스트 3개는
+- 테스트 265개가 macOS(arm64)에서 통과했다. 등번호 모델 테스트 3개는
   `models/parseq.onnx`가 없으면 건너뛴다. v0.1.0의 33개는
   Linux에서도 통과했다. 그 뒤 추가분은 Linux에서 돌리지 않았다.
-  테스트는 YouTube에 접속하지 않는다. 검출기 테스트 2개는
+  검출기 테스트 2개는
   `models/yolox_s.onnx`가 없으면 건너뛴다.
 - Windows에서는 아직 실행해 보지 않았다.
 - 자동 테스트는 직접 만든 2초짜리 영상으로 돈다. 실제 영상은 참고
@@ -114,7 +116,7 @@
 - 데스크톱 앱(macOS, Windows) 제공 계획 검토안을
   `docs/plans/2026-12-19-desktop-app-plan.md`에 썼다. 사용자 결정
   전이고 구현하지 않았다. 먼저 풀 것: Windows 속도 측정, 경기 전체
-  분석, YouTube 주소 입력의 이용조건.
+  분석. 구현 언어(Python 유지 여부)와 최적화 검토도 이 문서에 있다.
 - M3~M5에서 알려진 것:
   - 등번호 인식률은 아직 낮다. 확정 Track이 4~12%다. 눈으로 정답을
     확인한 Track 6개는 시험 구간에서 모두 1위가 정답이었지만 이
@@ -149,7 +151,7 @@
 
 1. Windows와 Linux에서 README의 설치 절차를 따라 테스트가 통과하는지
    확인하고, README의 "확인 상태" 표를 고친다(macOS는 확인했다).
-2. 경기 3개 이상의 영상을 주소로 받고(계획 7.1절), 각 경기 설정에
+2. 경기 3개 이상의 영상 파일을 사용자에게 받고(계획 7.1절), 각 경기 설정에
    팀 이름·색·로스터를 채운다. 로스터는 사용자에게 받아야 한다.
    로스터가 없어도 M5까지 돌지만 번호의 로스터 검증은 건너뛴다.
 3. M1 정답 라벨(계획 7.2절): `m1_result.json`을 사람이 고쳐 정답을
@@ -167,7 +169,7 @@
 7. M6 역할 분류(선수·골리·심판)와 미확인 인물 묶기(Re-ID)는 그
    다음이다.
 
-사용자에게 확인이 필요한 것: 검증할 경기의 YouTube 주소와 로스터,
+사용자에게 확인이 필요한 것: 검증할 경기의 영상 파일과 로스터,
 정답 라벨을 누가 만들지.
 
 ## 명령
@@ -178,15 +180,16 @@ python3.12 -m venv .venv                    # 최초 1회
 .venv/bin/python -m pytest                  # 테스트
 ```
 
-`.venv/bin/python -m seohyeon_analyzer.run <주소> --start 600 --end 900`
-한 줄이면 영상 받기, 분석(M5까지), 재생 화면이 이어진다. 같은 경기를
+`.venv/bin/python -m seohyeon_analyzer.run <영상 파일> --start 600 --end 900`
+한 줄이면 경기 설정 준비, 분석(M5까지), 재생 화면이 이어진다. 설정이
+있는 경기는 영상 파일 대신 경기 ID를 적어도 된다. 같은 경기를
 다시 돌리면 `data/m5/<경기 ID>/`의 결과를 덮어쓰니 주의한다.
 
 단계별로는 `.venv/bin/python -m seohyeon_analyzer.models`로 모델을 받고,
-`.venv/bin/python -m seohyeon_analyzer.m1 <주소> --start 600 --end 900`
+`.venv/bin/python -m seohyeon_analyzer.m1 <영상 파일> --start 600 --end 900`
 으로 M1을, 같은 인자로 `seohyeon_analyzer.m2`(Tracking까지)나
 `seohyeon_analyzer.m5`(팀·등번호·사람 묶기까지)를 돌린다.
-`.venv/bin/python -m seohyeon_analyzer.viewer <주소>`로 사람별 재생
+`.venv/bin/python -m seohyeon_analyzer.viewer <영상 파일>`로 사람별 재생
 화면을 띄운다(M5 결과가 있으면 그것을, 없으면 M2 결과를 쓴다).
 
 `python3.12`가 없으면 uv로 만든다(README "uv로 설치하기"):

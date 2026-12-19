@@ -1,6 +1,6 @@
 """M1 실행: S0 장면 유형 + S1 사람 검출 + S2 경기 인원 필터.
 
-  python -m seohyeon_analyzer.m1 <YouTube 주소> --start 600 --end 900
+  python -m seohyeon_analyzer.m1 <영상 파일> --start 600 --end 900
 
 영상의 지정 구간을 표본 프레임 단위로 처리해 결과 폴더에 쓴다.
 
@@ -52,7 +52,6 @@ from .scene import (
   frame_signature,
   signature_distance,
 )
-from .youtube_link import YoutubeLinkError
 
 # 덧그림 색 (B, G, R)
 _COLORS = {
@@ -324,7 +323,7 @@ def main(argv=None) -> int:
     prog="python -m seohyeon_analyzer.m1",
     description="M1: 장면 유형, 사람 검출, 경기 인원 필터를 돌린다.",
   )
-  parser.add_argument("link", help="YouTube 주소 또는 11자 영상 ID")
+  parser.add_argument("video", help="영상 파일 경로 또는 경기 ID")
   parser.add_argument("--configs", default="configs", help="경기 설정 폴더")
   parser.add_argument(
     "--out", help="결과 폴더 (기본: data/m1/<경기 ID>)"
@@ -354,7 +353,7 @@ def main(argv=None) -> int:
   args = parser.parse_args(argv)
 
   try:
-    config = find_match_config(args.link, args.configs)
+    config = find_match_config(args.video, args.configs)
     detector = PersonDetector(
       ensure_model(args.model), use_tiles=not args.no_tiles
     )
@@ -375,7 +374,6 @@ def main(argv=None) -> int:
       progress=progress,
     )
   except (
-    YoutubeLinkError,
     MatchLookupError,
     SourceVideoMissing,
     ModelError,

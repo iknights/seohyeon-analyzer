@@ -1,13 +1,15 @@
-"""YouTube 주소로 경기 찾기.
+"""영상 파일로 경기 찾기.
 
-주소 → 영상 ID → 경기별 설정 → 영상 파일 순서로 잇는다. 영상 파일은
-YouTube에서 내려받은 것(youtube_download.py)이거나 주최 측·촬영자에게서
-받은 원본이다. 어느 쪽이든 설정의 video.path 위치에 둔다.
+영상 파일(또는 경기 ID) → 경기별 설정 → 영상 파일 순서로 잇는다.
+영상 파일은 사용자가 이미 가지고 있는 것이다. 이 프로그램은 영상을
+내려받지 않는다(2026-12-19 결정).
 
 분석 단계가 프레임 입력을 여는 곳은 open_match_source 하나로 둔다.
 입력 종류가 늘어나면 이 함수만 고친다.
 """
 
+import json
+import re
 from pathlib import Path
 
 import cv2
@@ -15,13 +17,12 @@ import cv2
 from .frame_source import VideoFileSource
 from .match_config import ConfigError, MatchConfig, load_match_config
 from .video_area import detect_video_area
-from .youtube_link import parse_youtube_id
 
 _CONFIG_PATTERNS = ("*.yaml", "*.yml")
 
 
 class MatchLookupError(LookupError):
-  """주소에 맞는 경기를 정할 수 없을 때."""
+  """영상 파일이나 경기 ID에 맞는 경기를 정할 수 없을 때."""
 
 
 class SourceVideoMissing(FileNotFoundError):
@@ -29,15 +30,12 @@ class SourceVideoMissing(FileNotFoundError):
 
 
 _NEW_CONFIG = """\
-# YouTube 주소로 자동 생성한 경기 설정. 팀 이름, 색, 로스터를 채운다.
+# 영상 파일로 자동 생성한 경기 설정. 팀 이름, 색, 로스터를 채운다.
 # 항목 설명은 example_match.yaml을 본다.
-match_id: "{video_id}"
+match_id: {match_id}
 
 video:
-  # YouTube에서 내려받은 파일. 시각 차이가 없으므로 0이다.
   path: {video_path}
-  youtube_id: "{video_id}"
-  youtube_offset_sec: 0.0
 
 teams:
   our:
@@ -51,19 +49,38 @@ teams:
 """
 
 
-def create_match_config(link, configs_dir, data_dir="../data") -> Path:
-  """YouTube 주소로 새 경기 설정 파일을 만든다.
+def match_id_of(video_path) -> str:
+  """영상 파일 이름으로 경기 ID를 만든다.
 
-  파일 이름은 "<영상 ID>.yaml"이고 영상은 data_dir 아래
-  "<영상 ID>.mp4"로 잡는다. data_dir가 상대 경로이면 설정 폴더
-  기준이다. 같은 이름의 파일이 있으면 FileExistsError를 낸다.
+  경기 ID는 설정 파일과 결과 폴더의 이름이 되므로 글자, 숫자, "-",
+  "_", "."만 남기고 나머지는 "_"로 바꾼다.
   """
-  video_id = parse_youtube_id(link)
+  name = re.sub(r"[^\w.-]+", "_", Path(video_path).stem).strip("._")
+  return name or "match"
+
+
+def create_match_config(video_path, configs_dir) -> Path:
+  """영상 파일로 새 경기 설정 파일을 만든다.
+
+  경기 ID는 영상 파일 이름에서 만들고(match_id_of) 설정 파일 이름은
+  "<경기 ID>.yaml"이다. 영상 경로는 절대 경로로 적는다. 같은 이름의
+  설정 파일이 있으면 FileExistsError를 낸다.
+  """
+  video_path = Path(video_path)
+  if not video_path.is_file():
+    raise MatchLookupError(f"영상 파일이 없다: {video_path}")
+  match_id = match_id_of(video_path)
   configs_dir = Path(configs_dir)
   configs_dir.mkdir(parents=True, exist_ok=True)
-  path = configs_dir / f"{video_id}.yaml"
-  video_path = (Path(data_dir) / f"{video_id}.mp4").as_posix()
-  text = _NEW_CONFIG.format(video_id=video_id, video_path=video_path)
+  path = configs_dir / f"{match_id}.yaml"
+  # 따옴표를 붙여 숫자처럼 보이는 이름이나 특수 문자가 든 경로도
+  # 글자로 읽히게 한다.
+  text = _NEW_CONFIG.format(
+    match_id=json.dumps(match_id, ensure_ascii=False),
+    video_path=json.dumps(
+      video_path.resolve().as_posix(), ensure_ascii=False
+    ),
+  )
   # "x"는 파일이 이미 있으면 실패한다. 채워 둔 설정을 덮어쓰지 않는다.
   with open(path, "x", encoding="utf-8") as f:
     f.write(text)
@@ -80,14 +97,15 @@ def _config_files(configs_dir):
   return sorted(files)
 
 
-def find_match_config(link, configs_dir) -> MatchConfig:
-  """YouTube 주소(또는 영상 ID)에 해당하는 경기 설정을 찾는다.
+def find_match_config(target, configs_dir) -> MatchConfig:
+  """영상 파일 경로(또는 경기 ID)에 해당하는 경기 설정을 찾는다.
 
-  configs_dir 바로 아래의 설정 파일 가운데 video.youtube_id가 같은
-  것을 고른다. 없거나 둘 이상이면 MatchLookupError를 낸다.
-  주소 형식이 틀리면 YoutubeLinkError를 낸다.
+  target이 있는 파일이면 configs_dir 바로 아래의 설정 가운데
+  video.path가 그 파일인 것을, 아니면 match_id가 target인 것을
+  고른다. 없거나 둘 이상이면 MatchLookupError를 낸다.
   """
-  video_id = parse_youtube_id(link)
+  target = str(target)
+  video = Path(target) if Path(target).is_file() else None
   found = []
   broken = []
   for path in _config_files(configs_dir):
@@ -97,23 +115,48 @@ def find_match_config(link, configs_dir) -> MatchConfig:
       # 다른 경기의 설정이 틀렸다고 이 경기를 막지는 않는다.
       broken.append(f"{path.name}: {e}")
       continue
-    if config.youtube_id == video_id:
+    if video is not None:
+      same = (
+        config.video_path.is_file() and config.video_path.samefile(video)
+      )
+    else:
+      same = config.match_id == target
+    if same:
       found.append((path, config))
 
+  what = f"영상 파일 {target}" if video is not None else f"'{target}'"
   if len(found) == 1:
     return found[0][1]
   if found:
     names = ", ".join(path.name for path, _ in found)
-    raise MatchLookupError(
-      f"영상 ID {video_id}를 쓰는 설정이 여러 개다: {names}"
-    )
-  message = (
-    f"영상 ID {video_id}에 해당하는 경기 설정이 "
-    f"{Path(configs_dir)}에 없다"
-  )
+    raise MatchLookupError(f"{what}에 해당하는 설정이 여러 개다: {names}")
+  message = f"{what}에 해당하는 경기 설정이 {Path(configs_dir)}에 없다"
+  if video is None:
+    message += ". 그 경로에 영상 파일도 없다"
   if broken:
     message += ". 읽지 못한 설정: " + "; ".join(broken)
   raise MatchLookupError(message)
+
+
+def prepare_match_config(target, configs_dir) -> MatchConfig:
+  """경기 설정을 찾고, 없는데 target이 영상 파일이면 새로 만든다.
+
+  새로 만든 설정 파일의 이름은 "<경기 ID>.yaml"이다.
+  """
+  try:
+    return find_match_config(target, configs_dir)
+  except MatchLookupError:
+    if not Path(str(target)).is_file() or not Path(configs_dir).is_dir():
+      raise
+  try:
+    create_match_config(target, configs_dir)
+  except FileExistsError as e:
+    # 같은 이름의 설정이 다른 영상을 가리키거나 읽히지 않는다.
+    raise MatchLookupError(
+      f"설정 파일 {e.filename}이 이미 있는데 이 영상의 설정이 아니다. "
+      "영상 파일 이름을 바꾸거나 그 설정의 video.path를 고친다"
+    )
+  return find_match_config(target, configs_dir)
 
 
 def open_match_source(config: MatchConfig, **options) -> VideoFileSource:
@@ -125,8 +168,8 @@ def open_match_source(config: MatchConfig, **options) -> VideoFileSource:
   if not config.video_path.is_file():
     raise SourceVideoMissing(
       f"경기 '{config.match_id}'의 영상 파일이 없다: "
-      f"{config.video_path}. download_source_video로 내려받거나 "
-      "받아 둔 원본 파일을 이 위치에 둔다"
+      f"{config.video_path}. 영상 파일을 이 위치에 두거나 설정의 "
+      "video.path를 고친다"
     )
   options.setdefault("video_area", config.video_area)
   return VideoFileSource(config.video_path, **options)

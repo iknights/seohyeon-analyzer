@@ -1,6 +1,6 @@
 """M3~M5 실행: 팀 분류, 등번호 인식, 같은 사람 묶기.
 
-  python -m seohyeon_analyzer.m5 <YouTube 주소> --start 600 --end 900
+  python -m seohyeon_analyzer.m5 <영상 파일> --start 600 --end 900
 
 M2(Tracking)까지 한 번에 돌리면서 Track의 프레임마다 상의 색과
 등번호를 뽑고, 끝난 뒤 Track 단위로 판정해 사람으로 묶는다.
@@ -47,7 +47,6 @@ from .models import (
 from .person_detector import PersonDetector
 from .team import TeamSettings, fit_teams, torso_feature, vote_team
 from .tracker import TrackerSettings
-from .youtube_link import YoutubeLinkError
 
 RESULT_NAME = "m5_result.json"
 # 같은 Track에서 번호를 다시 읽기까지 두는 최소 간격(초)
@@ -317,7 +316,7 @@ def main(argv=None) -> int:
     prog="python -m seohyeon_analyzer.m5",
     description="M3~M5: 팀 분류, 등번호 인식, 같은 사람 묶기.",
   )
-  parser.add_argument("link", help="YouTube 주소 또는 11자 영상 ID")
+  parser.add_argument("video", help="영상 파일 경로 또는 경기 ID")
   parser.add_argument("--configs", default="configs", help="경기 설정 폴더")
   parser.add_argument("--out", help="결과 폴더 (기본: data/m5/<경기 ID>)")
   parser.add_argument("--start", type=float, default=0.0, help="시작(초)")
@@ -341,7 +340,7 @@ def main(argv=None) -> int:
   args = parser.parse_args(argv)
 
   try:
-    config = find_match_config(args.link, args.configs)
+    config = find_match_config(args.video, args.configs)
     detector = PersonDetector(
       ensure_model(args.model),
       score_threshold=TrackerSettings().low_score,
@@ -362,7 +361,7 @@ def main(argv=None) -> int:
       overlay_every=args.overlay_every, progress=progress,
     )
   except (
-    YoutubeLinkError, MatchLookupError, SourceVideoMissing, ModelError,
+    MatchLookupError, SourceVideoMissing, ModelError,
     ValueError,
   ) as e:
     print(f"오류: {e}", file=sys.stderr)

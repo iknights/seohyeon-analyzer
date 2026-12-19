@@ -39,14 +39,3 @@ def video_path(tmp_path_factory):
     writer.write(image)
   writer.release()
   return path
-
-
-@pytest.fixture(autouse=True)
-def no_real_download(monkeypatch):
-  """테스트가 실수로 YouTube에 접속하지 않게 막는다."""
-  from seohyeon_analyzer import youtube_download
-
-  def blocked(video_id, target, max_height):
-    raise AssertionError("테스트에서 실제 내려받기를 시도했다")
-
-  monkeypatch.setattr(youtube_download, "_download_with_ytdlp", blocked)

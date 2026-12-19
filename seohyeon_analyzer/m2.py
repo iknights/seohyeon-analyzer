@@ -1,6 +1,6 @@
 """M2 실행: M1(S0·S1·S2) 위에 S3 Tracking을 돌린다.
 
-  python -m seohyeon_analyzer.m2 <YouTube 주소> --start 600 --end 900
+  python -m seohyeon_analyzer.m2 <영상 파일> --start 600 --end 900
 
 영상 구간의 사람마다 Track 조각을 만들어 결과 폴더에 쓴다.
 
@@ -53,7 +53,6 @@ from .scene import (
   signature_distance,
 )
 from .tracker import ByteTracker, TrackerSettings
-from .youtube_link import YoutubeLinkError
 
 # 장면 유형 판정에 쓰는 박스의 최소 점수 (M1의 검출 기준과 같다)
 _SCENE_MIN_SCORE = 0.3
@@ -306,7 +305,7 @@ def main(argv=None) -> int:
     prog="python -m seohyeon_analyzer.m2",
     description="M2: 사람마다 Track 조각을 만든다.",
   )
-  parser.add_argument("link", help="YouTube 주소 또는 11자 영상 ID")
+  parser.add_argument("video", help="영상 파일 경로 또는 경기 ID")
   parser.add_argument("--configs", default="configs", help="경기 설정 폴더")
   parser.add_argument("--out", help="결과 폴더 (기본: data/m2/<경기 ID>)")
   parser.add_argument("--start", type=float, default=0.0, help="시작(초)")
@@ -330,7 +329,7 @@ def main(argv=None) -> int:
   args = parser.parse_args(argv)
 
   try:
-    config = find_match_config(args.link, args.configs)
+    config = find_match_config(args.video, args.configs)
     detector = PersonDetector(
       ensure_model(args.model),
       score_threshold=TrackerSettings().low_score,
@@ -348,7 +347,7 @@ def main(argv=None) -> int:
       overlay_every=args.overlay_every, progress=progress,
     )
   except (
-    YoutubeLinkError, MatchLookupError, SourceVideoMissing, ModelError,
+    MatchLookupError, SourceVideoMissing, ModelError,
     ValueError,
   ) as e:
     print(f"오류: {e}", file=sys.stderr)

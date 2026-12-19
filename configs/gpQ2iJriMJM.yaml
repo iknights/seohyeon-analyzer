@@ -1,9 +1,9 @@
-# YouTube 주소로 자동 생성한 경기 설정. 팀 이름, 색, 로스터를 채운다.
+# 자동 생성한 경기 설정. 팀 이름, 색, 로스터를 채운다.
 # 항목 설명은 example_match.yaml을 본다.
 match_id: "gpQ2iJriMJM"
 
 video:
-  # YouTube에서 내려받은 파일. 시각 차이가 없으므로 0이다.
+  # youtube_id는 재생 화면의 YouTube 재생기에만 쓴다(없어도 된다).
   path: ../data/gpQ2iJriMJM.mp4
   youtube_id: "gpQ2iJriMJM"
   youtube_offset_sec: 0.0

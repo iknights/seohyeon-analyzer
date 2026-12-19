@@ -46,10 +46,11 @@ RESULT = {
 @pytest.fixture
 def workspace(tmp_path):
   """경기 설정, 가짜 영상 파일, M2 결과가 있는 작업 폴더."""
-  create_match_config(ID, tmp_path / "configs")
+  video = tmp_path / "data" / f"{ID}.mp4"
+  video.parent.mkdir(parents=True)
+  video.write_bytes(bytes(range(256)) * 4)
+  create_match_config(video, tmp_path / "configs")
   config = find_match_config(ID, tmp_path / "configs")
-  config.video_path.parent.mkdir(parents=True)
-  config.video_path.write_bytes(bytes(range(256)) * 4)
   result = tmp_path / "data" / "m2" / ID / "m2_result.json"
   result.parent.mkdir(parents=True)
   result.write_text(json.dumps(RESULT), "utf-8")

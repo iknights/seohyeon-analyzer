@@ -249,10 +249,11 @@ def test_save_and_load(tmp_path):
 
 @pytest.fixture
 def workspace(tmp_path):
-  create_match_config(ID, tmp_path / "configs")
+  video = tmp_path / "data" / f"{ID}.mp4"
+  video.parent.mkdir(parents=True)
+  video.write_bytes(b"video")
+  create_match_config(video, tmp_path / "configs")
   config = find_match_config(ID, tmp_path / "configs")
-  config.video_path.parent.mkdir(parents=True)
-  config.video_path.write_bytes(b"video")
   path = tmp_path / "data" / "m5" / ID / "m5_result.json"
   path.parent.mkdir(parents=True)
   path.write_text(json.dumps(result(), ensure_ascii=False), "utf-8")
