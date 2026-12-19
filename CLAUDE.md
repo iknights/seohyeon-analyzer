@@ -18,7 +18,9 @@
    확정 사항, 처리 단계(S0~S8), 개발 순서(M0~M6)가 모두 여기 있다.
 2. `docs/13_SEOHYEON_Hockey_Video_AI_Master_Spec_v2_2026-12-14.html` —
    전체 스펙. 계획 문서는 이 중 5번·6번을 다룬다.
-3. `README.md` — 설치 방법, 폴더 구성, 변경 이력.
+3. `README.md` — 웹서비스 기준의 소개, 설치, 쓰는 법, 변경 이력.
+   분석 단계별 설명과 명령줄 실행은 `docs/pipeline.md`로 옮겼다
+   (2026-12-19).
 
 ## 확정된 결정 (2026-12-19)
 
@@ -105,10 +107,10 @@
 - M3~M5를 두 참고 영상의 5분 구간에 돌렸다. 결과와 재생 화면은
   `data/m5/<경기 ID>/`에 있다. 빙판 위 Track 637개 → 사람 343명
   (번호 붙은 사람 20명, 그중 확정 후보 10명), 563개 → 291명(22명,
-  21명). 수치 표는 README "M3~M5 실행"에 있다. 정답 라벨이 없어
+  21명). 수치 표는 `docs/pipeline.md` "M3~M5 실행"에 있다. 정답 라벨이 없어
   팀·번호 정확도와 잘못 묶인 비율은 모른다.
 - 등번호 모델(v0.9.0): PARSeq를 `tools/export_parseq_onnx.py`로 ONNX로
-  바꿔 `models/parseq.onnx`에 둔다(받는 주소가 없다. README "등번호
+  바꿔 `models/parseq.onnx`에 둔다(받는 주소가 없다. `docs/pipeline.md` "등번호
   모델 준비"). PP-OCR 때보다 확정 Track이 7 → 24개, 33 → 63개로
   늘었다. 모델보다 자르는 범위가 더 중요했다. 등 가운데를 바짝
   잘라야(`jersey._CROP`) 7을 1로 읽는 일이 준다.
@@ -281,7 +283,7 @@ python3.12 -m venv .venv                    # 최초 1회
 `.venv/bin/python -m seohyeon_analyzer.viewer <영상 파일>`로 사람별 재생
 화면을 띄운다(M5 결과가 있으면 그것을, 없으면 M2 결과를 쓴다).
 
-`python3.12`가 없으면 uv로 만든다(README "uv로 설치하기"):
+`python3.12`가 없으면 uv로 만든다(README "빠른 시작"):
 `uv python install 3.12` 뒤 `uv venv --seed --python 3.12 .venv`.
 
 ## 코드 규칙

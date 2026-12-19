@@ -2,7 +2,8 @@
 
 분석기는 ONNX 파일만 쓴다. 이 도구는 모델을 준비할 때 한 번만 돌리며
 PyTorch가 필요하다. 분석기의 실행 환경(.venv)에는 PyTorch를 넣지
-않으므로 따로 만든 환경에서 돌린다. README "등번호 모델 준비" 참고.
+않으므로 따로 만든 환경에서 돌린다. docs/pipeline.md의 "등번호 모델
+준비" 참고.
 
   python tools/export_parseq_onnx.py --parseq-dir <PARSeq 코드 폴더> \
     --weights <가중치 파일> --out models/parseq.onnx

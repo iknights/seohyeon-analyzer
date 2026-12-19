@@ -50,8 +50,8 @@ MODELS = {
       "데이터마다 이용조건이 다르다"
     ),
     "build": (
-      "tools/export_parseq_onnx.py로 만든다. README \"등번호 모델 "
-      "준비\" 참고"
+      "tools/export_parseq_onnx.py로 만든다. docs/pipeline.md "
+      "\"등번호 모델 준비\" 참고"
     ),
   },
 }
