@@ -23,18 +23,24 @@ import argparse
 import json
 import os
 import sys
+import threading
 import webbrowser
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import edits as edits_module
 from .match_config import MatchConfig
 from .match_lookup import MatchLookupError, find_match_config
 from .youtube_link import YoutubeLinkError
 
 _TEMPLATE = Path(__file__).with_name("viewer_template.html")
 _PLACEHOLDER = "/*DATA*/null"
+_MAX_EDIT_BYTES = 1 << 20
+# 수정 요청은 한 번에 하나씩 처리한다(파일을 읽고 고쳐 쓰는 사이에
+# 다른 요청이 끼어들지 않게).
+_EDIT_LOCK = threading.Lock()
 _CHUNK = 1 << 16
 
 
@@ -63,6 +69,7 @@ def _people(result: dict):
       "team": person["team"],
       "number": number,
       "status": person["status"],
+      "manual": bool(person.get("manual")),
       "on": "on_ice",
       "tracks": ids,
       "segs": [
@@ -82,6 +89,7 @@ def _people(result: dict):
       "team": None,
       "number": None,
       "status": None,
+      "manual": False,
       "on": track["on_ice"],
       "tracks": [track_id],
       "segs": [[track["start_sec"], track["end_sec"], None]],
@@ -131,6 +139,11 @@ def viewer_data(result: dict, config: MatchConfig, html_dir) -> dict:
     ],
     # 사람으로 묶은 결과(M5)인지
     "grouped": "people" in result,
+    # 팀·번호를 지정할 때 고를 수 있는 팀: [키, 이름]
+    "teams": [
+      [key, name]
+      for key, name in result.get("teams", {}).get("names", {}).items()
+    ],
     "people": people,
   }
 
@@ -160,6 +173,56 @@ def _full_size(config: MatchConfig, size):
   return width, height
 
 
+def edits_path(result_path) -> Path:
+  """수정 내용 파일. 결과 파일 옆의 edits.json이다."""
+  return Path(result_path).with_name("edits.json")
+
+
+def load_result(result_path) -> dict:
+  """결과 파일을 읽고 사람이 지정한 팀·번호(edits.json)를 반영한다."""
+  from .m5 import person_label
+
+  result = json.loads(Path(result_path).read_text(encoding="utf-8"))
+  saved = edits_module.load_edits(edits_path(result_path))
+  return edits_module.apply_edits(result, saved, person_label)
+
+
+def edit_people(result_path, config: MatchConfig, request: dict) -> dict:
+  """재생 화면의 수정 요청을 반영하고 화면 파일을 다시 만든다.
+
+  request: {"tracks": [Track 번호], "team": 팀 키, "number": 번호 또는
+  None} 또는 {"tracks": [...], "clear": true}(지정 해제).
+  고친 뒤 그 Track들이 속한 사람 번호를 {"person": 번호}로 돌려준다.
+  """
+  from .m5 import person_label
+
+  result_path = Path(result_path)
+  raw = json.loads(result_path.read_text(encoding="utf-8"))
+  if "people" not in raw:
+    raise edits_module.EditError("사람으로 묶은 결과(M5)에서만 고칠 수 있다")
+  saved = edits_module.load_edits(edits_path(result_path))
+  track_ids = request.get("tracks")
+  if not isinstance(track_ids, list) or not all(
+    isinstance(i, int) and not isinstance(i, bool) for i in track_ids
+  ):
+    raise edits_module.EditError("Track 번호 목록이 필요하다")
+  if request.get("clear"):
+    saved = edits_module.clear(raw, saved, track_ids)
+  else:
+    saved = edits_module.assign(
+      raw, saved, track_ids, request.get("team"), request.get("number")
+    )
+  edits_module.save_edits(edits_path(result_path), saved)
+  build_viewer(result_path, config)
+  edited = edits_module.apply_edits(raw, saved, person_label)
+  owner = next(
+    (t.get("person_id") for t in edited["tracks"]
+     if t["track_id"] == track_ids[0]),
+    None,
+  )
+  return {"person": owner}
+
+
 def build_viewer(result_path, config: MatchConfig) -> Path:
   """결과 파일(m5_result.json, m2_result.json) 옆에 viewer.html을 만든다."""
   result_path = Path(result_path)
@@ -168,7 +231,7 @@ def build_viewer(result_path, config: MatchConfig) -> Path:
       f"분석 결과가 없다: {result_path}. "
       "python -m seohyeon_analyzer.m5로 먼저 만든다"
     )
-  result = json.loads(result_path.read_text(encoding="utf-8"))
+  result = load_result(result_path)
   data = viewer_data(result, config, result_path.parent)
   # "</script>"가 값 안에 있어도 화면이 깨지지 않게 "<"를 바꿔 쓴다.
   encoded = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
@@ -213,10 +276,49 @@ class _Handler(BaseHTTPRequestHandler):
   필요하다.
   """
 
-  def __init__(self, *args, html_path, video_path, **kwargs):
+  def __init__(
+    self, *args, html_path, video_path, result_path=None, config=None,
+    **kwargs,
+  ):
     self.html_path = html_path
     self.video_path = video_path
+    self.result_path = result_path
+    self.config = config
     super().__init__(*args, **kwargs)
+
+  def do_POST(self):
+    """팀·번호 지정(/edit). 이 화면에서 보낸 요청만 받는다."""
+    if self.path != "/edit" or self.result_path is None:
+      self.send_error(HTTPStatus.NOT_FOUND)
+      return
+    # 다른 웹사이트가 이 주소로 몰래 보내는 요청을 막는다. 브라우저는
+    # 다른 사이트에서 온 요청에 이 머리글을 붙여 보내지 못한다.
+    host = (self.headers.get("Host") or "").split(":")[0]
+    if (
+      self.headers.get("X-Viewer-Edit") != "1"
+      or host not in ("127.0.0.1", "localhost")
+      or "application/json" not in (self.headers.get("Content-Type") or "")
+    ):
+      self.send_error(HTTPStatus.FORBIDDEN)
+      return
+    try:
+      length = int(self.headers.get("Content-Length") or 0)
+      if not 0 < length <= _MAX_EDIT_BYTES:
+        raise ValueError("요청 크기가 맞지 않다")
+      request = json.loads(self.rfile.read(length))
+      if not isinstance(request, dict):
+        raise ValueError("요청 형식이 맞지 않다")
+      with _EDIT_LOCK:
+        answer = edit_people(self.result_path, self.config, request)
+      status = HTTPStatus.OK
+    except (ValueError, ViewerError) as e:
+      answer, status = {"error": str(e)}, HTTPStatus.BAD_REQUEST
+    body = json.dumps(answer, ensure_ascii=False).encode("utf-8")
+    self.send_response(status)
+    self.send_header("Content-Type", "application/json; charset=utf-8")
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
 
   def log_message(self, format, *args):
     pass
@@ -277,10 +379,16 @@ class _Handler(BaseHTTPRequestHandler):
       pass
 
 
-def make_server(html_path, video_path, port=0) -> ThreadingHTTPServer:
-  """이 컴퓨터에서만 접속되는 서버를 만든다. port가 0이면 빈 번호."""
+def make_server(
+  html_path, video_path, port=0, result_path=None, config=None
+) -> ThreadingHTTPServer:
+  """이 컴퓨터에서만 접속되는 서버를 만든다. port가 0이면 빈 번호.
+
+  result_path와 config를 주면 화면에서 팀·번호를 고칠 수 있다.
+  """
   handler = partial(
-    _Handler, html_path=Path(html_path), video_path=Path(video_path)
+    _Handler, html_path=Path(html_path), video_path=Path(video_path),
+    result_path=result_path, config=config,
   )
   return ThreadingHTTPServer(("127.0.0.1", port), handler)
 
@@ -310,7 +418,9 @@ def main(argv=None) -> int:
     config = find_match_config(args.link, args.configs)
     result = args.result or default_result(config.match_id)
     html = build_viewer(result, config)
-  except (YoutubeLinkError, MatchLookupError, ViewerError) as e:
+  except (
+    YoutubeLinkError, MatchLookupError, ViewerError, edits_module.EditError
+  ) as e:
     print(f"오류: {e}", file=sys.stderr)
     return 2
   print(f"재생 화면: {html}")
@@ -318,7 +428,9 @@ def main(argv=None) -> int:
     return 0
 
   try:
-    server = make_server(html, config.video_path, args.port)
+    server = make_server(
+      html, config.video_path, args.port, result_path=result, config=config
+    )
   except OSError as e:
     print(f"오류: {args.port}번을 쓸 수 없다: {e}", file=sys.stderr)
     return 2

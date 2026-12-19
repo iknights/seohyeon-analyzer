@@ -35,7 +35,18 @@ PROPAGATED = "propagated"
 NONE = "none"
 
 # 여러 구간을 합칠 때는 가장 약한 근거의 상태를 따른다.
-_RANK = {REVIEW_NEEDED: 0, UNKNOWN: 1, CANDIDATE: 2, CONFIRMED_CANDIDATE: 3}
+# 사람이 직접 지정한 값(edits.py). 자동 결과에는 쓰지 않는다.
+CONFIRMED = "CONFIRMED"
+MANUAL = "manual"
+_RANK = {
+  REVIEW_NEEDED: 0, UNKNOWN: 1, CANDIDATE: 2, CONFIRMED_CANDIDATE: 3,
+  CONFIRMED: 4,
+}
+
+
+def status_rank(status) -> int:
+  """상태의 순위. 클수록 근거가 강하다."""
+  return _RANK[status]
 _NO_TEAM = ("unknown", "other")
 
 
@@ -274,8 +285,8 @@ def build_segments(members, entries, settings=IdentitySettings()):
       last["end_sec"] = max(last["end_sec"], track.end_sec)
       last["track_ids"].append(track.track_id)
       last["status"] = min(last["status"], entry["status"], key=_RANK.get)
-      if entry["source"] == READ:
-        last["source"] = READ
+      if entry["source"] in (READ, MANUAL) and last["source"] != MANUAL:
+        last["source"] = entry["source"]
     else:
       segments.append({
         "start_sec": track.start_sec,

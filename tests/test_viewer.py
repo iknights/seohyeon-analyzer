@@ -76,7 +76,8 @@ def test_viewer_data(workspace):
   assert data["people"] == [
     {
       "id": 1, "label": "T3", "short": "T3", "team": None,
-      "number": None, "status": None, "on": "on_ice", "tracks": [3],
+      "number": None, "status": None, "manual": False, "on": "on_ice",
+      "tracks": [3],
       "segs": [[600.0, 600.2, None]],
     },
   ]
@@ -128,8 +129,8 @@ def test_viewer_data_with_people(workspace):
   first, second = data["people"]
   assert first == {
     "id": 1, "label": "레드 72번", "short": "72번", "team": "our",
-    "number": 72, "status": "CONFIRMED_CANDIDATE", "on": "on_ice",
-    "tracks": [3, 5],
+    "number": 72, "status": "CONFIRMED_CANDIDATE", "manual": False,
+    "on": "on_ice", "tracks": [3, 5],
     "segs": [
       [600.0, 604.0, "CONFIRMED_CANDIDATE"], [610.0, 615.0, "CANDIDATE"],
     ],
