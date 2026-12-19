@@ -115,24 +115,19 @@ class NumberReader:
         "tools/export_parseq_onnx.py로 만든 파일이어야 한다"
       )
 
-  def _recognize(self, crop) -> Optional[Tuple[str, float]]:
-    """조각 하나를 글자 한 줄로 보고 읽는다. (글자, 점수)."""
+  def _recognize_many(self, blobs) -> list:
+    """모델 입력 여러 장을 한 번에 읽는다. (글자, 점수) 목록."""
     if self._session is None:
       self._open()
-    rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
-    resized = cv2.resize(rgb, _INPUT_SIZE, interpolation=cv2.INTER_CUBIC)
-    blob = (resized.astype(np.float32) / 255.0 - 0.5) / 0.5
-    logits = self._session.run(
-      None, {"images": blob.transpose(2, 0, 1)[None]}
-    )[0][0]
-    return decode(logits, self._charset)
+    logits = self._session.run(None, {"images": np.stack(blobs)})[0]
+    return [decode(row, self._charset) for row in logits]
 
-  def read(self, image, box) -> Optional[Tuple[int, float]]:
-    """프레임의 사람 박스에서 등번호를 읽는다.
+  def _recognize(self, crop) -> Optional[Tuple[str, float]]:
+    """조각 하나를 글자 한 줄로 보고 읽는다. (글자, 점수)."""
+    return self._recognize_many([to_blob(crop)])[0]
 
-    (번호, 점수) 또는 None. 숫자 1~2자리만 받아들인다. 이름 글자는
-    번호로 읽지 않는다.
-    """
+  def _crop(self, image, box):
+    """박스에서 번호를 읽을 조각. 읽을 만하지 않으면 None."""
     if not readable(box, self.settings):
       return None
     crop = crop_region(image, box, *_CROP)
@@ -140,13 +135,54 @@ class NumberReader:
       return None
     if crop.shape[1] > _MAX_CROP_ASPECT * crop.shape[0]:
       return None
-    result = self._recognize(crop)
+    return crop
+
+  def _accept(self, result) -> Optional[Tuple[int, float]]:
+    """읽은 (글자, 점수)가 쓸 만한 번호면 (번호, 점수)."""
     if result is None:
       return None
     text, score = result
     if not _is_number(text) or score < self.settings.min_read_score:
       return None
     return int(text), score
+
+  def read(self, image, box) -> Optional[Tuple[int, float]]:
+    """프레임의 사람 박스에서 등번호를 읽는다.
+
+    (번호, 점수) 또는 None. 숫자 1~2자리만 받아들인다. 이름 글자는
+    번호로 읽지 않는다.
+    """
+    crop = self._crop(image, box)
+    if crop is None:
+      return None
+    return self._accept(self._recognize(crop))
+
+  def prepare(self, image, box):
+    """나중에 묶어 읽을 수 있게 모델 입력만 만들어 둔다.
+
+    읽을 만하지 않은 박스면 None. 돌려준 값을 모아 read_prepared에
+    넘긴다. 프레임 이미지를 붙잡지 않도록 작은 배열로 복사해 준다.
+    """
+    crop = self._crop(image, box)
+    return None if crop is None else to_blob(crop)
+
+  def read_prepared(self, blobs) -> list:
+    """prepare로 만든 입력 여러 장을 한 번에 읽는다.
+
+    입력 순서대로 (번호, 점수) 또는 None의 목록. 한 장씩 읽는 것보다
+    빠르고 결과는 같다.
+    """
+    if not blobs:
+      return []
+    return [self._accept(r) for r in self._recognize_many(list(blobs))]
+
+
+def to_blob(crop):
+  """잘라 낸 조각(BGR)을 모델 입력(3 x 높이 x 너비, -1~1)으로 바꾼다."""
+  rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+  resized = cv2.resize(rgb, _INPUT_SIZE, interpolation=cv2.INTER_CUBIC)
+  blob = (resized.astype(np.float32) / 255.0 - 0.5) / 0.5
+  return np.ascontiguousarray(blob.transpose(2, 0, 1))
 
 
 def decode(logits, charset) -> Tuple[str, float]:

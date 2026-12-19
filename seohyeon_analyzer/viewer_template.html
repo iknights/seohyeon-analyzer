@@ -340,9 +340,54 @@ function usePlayer(kind, startAt, message) {
 
 // ---- 박스 그리기 ---------------------------------------------------
 
-// 시각 t에서 Track의 박스. 표본 사이는 곧게 잇는다. 없으면 null.
-function boxAt(track, t) {
-  const b = track.b;
+// 박스 조각. 조각 번호 → [[Track 번호, 박스 목록], ...].
+// 박스는 chunkSec 길이의 조각 파일로 나뉘어 있고, 재생 위치의 조각과
+// 그다음 조각만 불러온다. 조각 파일은 viewerBoxes()를 부르는
+// 스크립트다(파일을 직접 연 화면에서도 읽히게).
+const CHUNKS = new Map();
+const CHUNK_ASKED = new Set();
+const CHUNK_COUNT = Math.max(1, Math.ceil(
+  (DATA.range.end - DATA.range.start) / DATA.chunkSec));
+// 조각을 이 개수까지만 들고 있는다.
+const CHUNK_KEEP = 12;
+
+function viewerBoxes(index, items) {
+  CHUNKS.set(index, items);
+}
+
+function chunkIndex(t) {
+  return Math.max(0, Math.floor((t - DATA.range.start) / DATA.chunkSec));
+}
+
+function askChunk(index) {
+  if (index < 0 || index >= CHUNK_COUNT || CHUNK_ASKED.has(index)) return;
+  CHUNK_ASKED.add(index);
+  const script = document.createElement("script");
+  script.src = DATA.boxDir + "/" + index + ".js";
+  // 박스가 없는 조각은 파일이 없다. 빈 조각으로 둔다.
+  script.onerror = () => CHUNKS.set(index, []);
+  script.onload = () => script.remove();
+  document.head.appendChild(script);
+}
+
+// 시각 t의 조각. 아직 못 받았으면 빈 목록이다.
+function chunkAt(t) {
+  const index = chunkIndex(t);
+  askChunk(index);
+  askChunk(index + 1);
+  if (CHUNKS.size > CHUNK_KEEP) {
+    for (const key of [...CHUNKS.keys()]) {
+      if (Math.abs(key - index) > CHUNK_KEEP / 2) {
+        CHUNKS.delete(key);
+        CHUNK_ASKED.delete(key);
+      }
+    }
+  }
+  return CHUNKS.get(index) || [];
+}
+
+// 시각 t에서 박스 목록 b의 박스. 표본 사이는 곧게 잇는다. 없으면 null.
+function boxAt(b, t) {
   if (t < b[0][0] - 0.06 || t > b[b.length - 1][0] + 0.06) return null;
   let lo = 0;
   let hi = b.length - 1;
@@ -379,6 +424,8 @@ function layout() {
 
 // 사람 번호 → 사람. 사람 하나는 같은 사람으로 묶인 Track들이다.
 const PEOPLE = new Map(DATA.people.map((p) => [p.id, p]));
+// Track 번호 → 사람 번호
+const OWNER = new Map(DATA.tracks.map((t) => [t.id, t.p]));
 for (const p of DATA.people) {
   p.total = p.segs.reduce((sum, s) => sum + s[1] - s[0], 0);
 }
@@ -427,9 +474,10 @@ function draw(t) {
   const view = layout();
   const solo = $("solo").checked && state.selected !== null;
   state.visible = [];
-  for (const track of DATA.tracks) {
+  for (const [trackId, boxes] of chunkAt(t)) {
+    const track = { p: OWNER.get(trackId) };
     if (!state.shown.has(track.p)) continue;
-    const box = boxAt(track, t);
+    const box = boxAt(boxes, t);
     if (!box) continue;
     const picked = track.p === state.selected;
     if (solo && !picked) continue;

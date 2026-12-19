@@ -10,7 +10,9 @@ from seohyeon_analyzer.match_lookup import (
   find_match_config,
 )
 from seohyeon_analyzer.viewer import (
+  BOX_DIR,
   ViewerError,
+  box_chunks,
   build_viewer,
   default_result,
   main,
@@ -69,9 +71,9 @@ def test_viewer_data(workspace):
     {
       "id": 3, "p": 1, "s": 600.0, "e": 600.2, "on": "on_ice",
       "ratio": 1.0,
-      "b": [[600.0, 10, 20, 50, 120], [600.2, 14, 20, 54, 120]],
     },
   ]
+  assert (data["boxDir"], data["chunkSec"]) == (BOX_DIR, 60.0)
   # 사람으로 묶지 않은 결과는 Track 하나가 한 사람이다.
   assert data["grouped"] is False
   assert data["people"] == [
@@ -82,6 +84,31 @@ def test_viewer_data(workspace):
       "segs": [[600.0, 600.2, None]],
     },
   ]
+
+
+def test_box_chunks():
+  assert box_chunks(RESULT) == {
+    0: [[3, [[600.0, 10, 20, 50, 120], [600.2, 14, 20, 54, 120]]]],
+  }
+
+
+def test_box_chunks_overlap_at_boundary():
+  """조각을 넘는 Track은 다음 조각의 첫 박스를 한 장 더 담는다."""
+  def box(t):
+    return {"time_sec": t, "box": [t, 0, t + 1, 2]}
+
+  result = {
+    "range": {"start_sec": 100.0},
+    "tracks": [
+      {"track_id": 1, "boxes": [box(109.9), box(110.0), box(110.1)]},
+      {"track_id": 2, "boxes": [box(131.0)]},
+    ],
+  }
+  chunks = box_chunks(result, chunk_sec=10.0)
+  assert sorted(chunks) == [0, 1, 3]
+  assert [b[0] for b in chunks[0][0][1]] == [109.9, 110.0]
+  assert [b[0] for b in chunks[1][0][1]] == [110.0, 110.1]
+  assert chunks[3] == [[2, [[131.0, 131.0, 0, 132.0, 2]]]]
 
 
 def grouped_result():
@@ -166,6 +193,25 @@ def test_build_viewer(workspace):
   start = text.index("const DATA = ") + len("const DATA = ")
   data = json.loads(text[start:text.index(";\n", start)])
   assert data["tracks"][0]["id"] == 3
+  assert "b" not in data["tracks"][0]
+  chunk = result.parent / BOX_DIR / "0.js"
+  assert chunk.read_text("utf-8") == (
+    "viewerBoxes(0,[[3,[[600.0,10,20,50,120],[600.2,14,20,54,120]]]]);\n"
+  )
+
+
+def test_build_viewer_replaces_old_chunks(workspace):
+  _, config, result = workspace
+  box_dir = result.parent / BOX_DIR
+  box_dir.mkdir()
+  (box_dir / "7.js").write_text("old", "utf-8")
+  (box_dir / "keep.txt").write_text("x", "utf-8")
+  build_viewer(result, config)
+  assert sorted(p.name for p in box_dir.iterdir()) == ["0.js", "keep.txt"]
+  # write_boxes가 거짓이면 있는 조각 파일을 건드리지 않는다.
+  (box_dir / "0.js").write_text("mine", "utf-8")
+  build_viewer(result, config, write_boxes=False)
+  assert (box_dir / "0.js").read_text("utf-8") == "mine"
 
 
 def test_build_viewer_escapes_script_end(workspace):
@@ -234,6 +280,10 @@ def test_server_serves_page_and_video(server):
   assert status == 200 and len(body) == 1024
   assert headers["Accept-Ranges"] == "bytes"
 
+  status, headers, body = fetch(server + f"/{BOX_DIR}/0.js")
+  assert status == 200 and "javascript" in headers["Content-Type"]
+  assert body.startswith(b"viewerBoxes(0,")
+
 
 def test_server_range_requests(server):
   status, headers, body = fetch(
@@ -248,7 +298,10 @@ def test_server_range_requests(server):
 
 
 def test_server_serves_nothing_else(server):
-  for path in ("/m2_result.json", "/../configs", "/video/x"):
+  for path in (
+    "/m2_result.json", "/../configs", "/video/x",
+    f"/{BOX_DIR}/9.js", f"/{BOX_DIR}/../viewer.html", f"/{BOX_DIR}/a.js",
+  ):
     with pytest.raises(urllib.error.HTTPError) as error:
       fetch(server + path)
     assert error.value.code == 404

@@ -11,6 +11,7 @@ from seohyeon_analyzer.m5 import (
   main,
   person_label,
   run_m5,
+  run_m5_parts,
   split_switched_tracks,
 )
 from seohyeon_analyzer.match_config import load_match_config
@@ -74,6 +75,23 @@ class FakeReader:
     if 280 < box[0] < 350:
       return (9, 0.9)
     return None
+
+
+class FakeBatchReader(FakeReader):
+  """같은 답을 묶어 읽기로 준다. 한 번에 읽은 장수를 적어 둔다."""
+
+  def __init__(self):
+    self.batches = []
+
+  def read(self, image, box):
+    raise AssertionError("묶어 읽을 수 있으면 한 장씩 읽지 않는다")
+
+  def prepare(self, image, box):
+    return FakeReader.read(self, image, box) or "none"
+
+  def read_prepared(self, blobs):
+    self.batches.append(len(blobs))
+    return [None if b == "none" else b for b in blobs]
 
 
 @pytest.fixture(scope="module")
@@ -292,3 +310,79 @@ def test_split_twice():
   assert count == 2
   assert [t["frame_count"] for t in tracks] == [15, 17, 18]
   assert [t["split_from"] for t in tracks] == [7, 7, 7]
+
+
+def test_batched_reader_gives_same_result(tmp_path, video):
+  """번호를 모아서 읽어도 결과가 한 장씩 읽을 때와 같다."""
+  for name in ("a", "b"):
+    (tmp_path / name).mkdir()
+  single = run(tmp_path / "a", video)
+  reader = FakeBatchReader()
+  batched = run(tmp_path / "b", video, reader=reader)
+  assert batched["people"] == single["people"]
+  assert [t["number_votes"] for t in batched["tracks"]] == [
+    t["number_votes"] for t in single["tracks"]
+  ]
+  # 32장씩 모아 읽고, 남은 것은 끝에서 읽는다.
+  assert reader.batches and max(reader.batches) <= 32 + len(PEOPLE)
+  assert sum(reader.batches) > 0
+
+
+def people_view(output):
+  """사람 번호와 Track 번호에 매이지 않는 사람 목록."""
+  return sorted(
+    (
+      str(p["team"]), p["number"] or 0, p["status"],
+      tuple((s["start_sec"], s["end_sec"]) for s in p["segments"]),
+    )
+    for p in output["people"]
+  )
+
+
+def test_run_m5_in_parts_matches_single_pass(tmp_path, video):
+  """구간을 나눠 분석하고 이어 붙여도 한 번에 한 것과 같다."""
+  for name in ("a", "b"):
+    (tmp_path / name).mkdir()
+  single = run(tmp_path / "a", video)
+  config = load_match_config(write_config(tmp_path / "b", video))
+  parted = run_m5(
+    config, FixedDetector(), tmp_path / "b" / "out", reader=FakeReader(),
+    sample_fps=FPS, overlay_every=0, max_lost_sec=0.3,
+    part_sec=3.0, overlap_sec=1.0, **SETTINGS,
+  )
+  assert parted["summary"]["parts"]["count"] == 2
+  # 경계(3초)에 걸친 다섯 사람이 모두 이어 붙는다.
+  assert parted["summary"]["parts"]["tracks_joined_at_boundaries"] == 5
+  assert len(parted["tracks"]) == len(single["tracks"])
+  assert people_view(parted) == people_view(single)
+
+
+def test_run_m5_parts_resumes_finished_parts(tmp_path, video):
+  """끝난 구간의 기록이 있으면 다시 분석하지 않는다."""
+  (tmp_path / "a").mkdir()
+  single = run(tmp_path / "a", video)
+  config = load_match_config(write_config(tmp_path, video))
+  made = []
+
+  def make_tools():
+    made.append(FixedDetector())
+    return made[-1], FakeReader()
+
+  seen = []
+  options = dict(
+    sample_fps=FPS, part_sec=3.0, overlap_sec=1.0, workers=1,
+    track_options={"max_lost_sec": 0.3}, **SETTINGS,
+  )
+  first = run_m5_parts(
+    config, tmp_path / "out", make_tools,
+    progress=lambda *step: seen.append(step), **options,
+  )
+  assert [step[:2] for step in seen] == [(1, 2), (2, 2)]
+  assert made[0].calls == 70  # 40장 + 30장(겹친 10장 포함)
+  assert people_view(first) == people_view(single)
+  assert json.loads(
+    (tmp_path / "out" / RESULT_NAME).read_text("utf-8")
+  )["summary"]["parts"]["workers"] == 1
+  second = run_m5_parts(config, tmp_path / "out", make_tools, **options)
+  assert made[1].calls == 0
+  assert people_view(second) == people_view(first)

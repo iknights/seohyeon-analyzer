@@ -22,6 +22,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import threading
 import webbrowser
@@ -41,6 +42,11 @@ _MAX_EDIT_BYTES = 1 << 20
 # 다른 요청이 끼어들지 않게).
 _EDIT_LOCK = threading.Lock()
 _CHUNK = 1 << 16
+# 박스는 이 길이(초)의 조각 파일로 나눠 쓰고, 화면은 재생 위치의
+# 조각만 불러온다. 경기 전체 결과를 한 번에 올리지 않기 위해서다.
+BOX_CHUNK_SEC = 60.0
+BOX_DIR = "viewer_boxes"
+_BOX_FILE = re.compile(r"\d+\.js")
 
 
 class ViewerError(RuntimeError):
@@ -124,6 +130,9 @@ def viewer_data(result: dict, config: MatchConfig, html_dir) -> dict:
     "videoFile": Path(
       os.path.relpath(config.video_path.resolve(), Path(html_dir).resolve())
     ).as_posix(),
+    # 박스는 여기 넣지 않는다. 조각 파일(box_chunks)로 따로 쓴다.
+    "boxDir": BOX_DIR,
+    "chunkSec": BOX_CHUNK_SEC,
     "tracks": [
       {
         "id": t["track_id"],
@@ -132,7 +141,6 @@ def viewer_data(result: dict, config: MatchConfig, html_dir) -> dict:
         "e": t["end_sec"],
         "on": t["on_ice"],
         "ratio": t["on_ice_ratio"],
-        "b": [[b["time_sec"], *b["box"]] for b in t["boxes"]],
       }
       for t in tracks
     ],
@@ -145,6 +153,50 @@ def viewer_data(result: dict, config: MatchConfig, html_dir) -> dict:
     ],
     "people": people,
   }
+
+
+def box_chunks(result: dict, chunk_sec: float = BOX_CHUNK_SEC) -> dict:
+  """Track의 박스를 시간 조각으로 나눈다.
+
+  조각 번호 → [[Track 번호, [[시각, x1, y1, x2, y2], ...]], ...].
+  조각 n은 구간 시작에서 n × chunk_sec 뒤부터 chunk_sec 동안이다.
+  조각 경계에서 박스가 끊기지 않게, 다음 조각으로 이어지는 Track은
+  다음 조각의 첫 박스를 한 장 더 담는다. 박스가 없는 조각은 없다.
+  """
+  start = result["range"]["start_sec"]
+  chunks = {}
+  for track in result["tracks"]:
+    pieces = {}
+    for b in track["boxes"]:
+      index = max(0, int((b["time_sec"] - start) // chunk_sec))
+      pieces.setdefault(index, []).append([b["time_sec"], *b["box"]])
+    order = sorted(pieces)
+    for index, following in zip(order, order[1:]):
+      pieces[index].append(pieces[following][0])
+    for index in order:
+      chunks.setdefault(index, []).append(
+        [track["track_id"], pieces[index]]
+      )
+  return chunks
+
+
+def write_box_chunks(result: dict, html_dir) -> Path:
+  """박스 조각 파일을 html_dir/viewer_boxes/<조각 번호>.js로 쓴다.
+
+  파일을 직접 연 화면(file://)에서도 읽히도록 JSON이 아니라
+  스크립트로 쓴다. 전에 만든 조각 파일은 먼저 지운다.
+  """
+  box_dir = Path(html_dir) / BOX_DIR
+  box_dir.mkdir(parents=True, exist_ok=True)
+  for old in box_dir.iterdir():
+    if _BOX_FILE.fullmatch(old.name):
+      old.unlink()
+  for index, items in box_chunks(result).items():
+    body = json.dumps(items, separators=(",", ":"))
+    (box_dir / f"{index}.js").write_text(
+      f"viewerBoxes({index},{body});\n", encoding="utf-8"
+    )
+  return box_dir
 
 
 def default_result(match_id, data_dir="data") -> Path:
@@ -212,7 +264,8 @@ def edit_people(result_path, config: MatchConfig, request: dict) -> dict:
       raw, saved, track_ids, request.get("team"), request.get("number")
     )
   edits_module.save_edits(edits_path(result_path), saved)
-  build_viewer(result_path, config)
+  # 팀·번호 지정은 박스를 바꾸지 않으므로 조각 파일은 그대로 둔다.
+  build_viewer(result_path, config, write_boxes=False)
   edited = edits_module.apply_edits(raw, saved, person_label)
   owner = next(
     (t.get("person_id") for t in edited["tracks"]
@@ -222,8 +275,14 @@ def edit_people(result_path, config: MatchConfig, request: dict) -> dict:
   return {"person": owner}
 
 
-def build_viewer(result_path, config: MatchConfig) -> Path:
-  """결과 파일(m5_result.json, m2_result.json) 옆에 viewer.html을 만든다."""
+def build_viewer(
+  result_path, config: MatchConfig, write_boxes: bool = True
+) -> Path:
+  """결과 파일(m5_result.json, m2_result.json) 옆에 viewer.html을 만든다.
+
+  박스는 viewer_boxes/ 아래 조각 파일로 쓴다. write_boxes가 거짓이면
+  이미 있는 조각 파일을 그대로 둔다.
+  """
   result_path = Path(result_path)
   if not result_path.is_file():
     raise ViewerError(
@@ -232,6 +291,8 @@ def build_viewer(result_path, config: MatchConfig) -> Path:
     )
   result = load_result(result_path)
   data = viewer_data(result, config, result_path.parent)
+  if write_boxes or not (result_path.parent / BOX_DIR).is_dir():
+    write_box_chunks(result, result_path.parent)
   # "</script>"가 값 안에 있어도 화면이 깨지지 않게 "<"를 바꿔 쓴다.
   encoded = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
   template = _TEMPLATE.read_text(encoding="utf-8")
@@ -269,7 +330,7 @@ def parse_range(header, size):
 
 
 class _Handler(BaseHTTPRequestHandler):
-  """화면 파일과 영상 파일 둘만 내준다. 다른 경로는 없다.
+  """화면 파일, 박스 조각 파일, 영상 파일만 내준다. 다른 경로는 없다.
 
   영상은 Range 요청을 받는다. 브라우저가 영상의 중간으로 이동하려면
   필요하다.
@@ -334,6 +395,14 @@ class _Handler(BaseHTTPRequestHandler):
       self._send_file(self.html_path, "text/html; charset=utf-8", body)
     elif path == "/video":
       self._send_file(self.video_path, "video/mp4", body)
+    elif (
+      path.startswith(f"/{BOX_DIR}/")
+      and _BOX_FILE.fullmatch(path[len(BOX_DIR) + 2:])
+    ):
+      self._send_file(
+        self.html_path.parent / BOX_DIR / path[len(BOX_DIR) + 2:],
+        "text/javascript; charset=utf-8", body,
+      )
     else:
       self.send_error(HTTPStatus.NOT_FOUND)
 

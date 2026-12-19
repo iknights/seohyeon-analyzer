@@ -131,6 +131,56 @@ def test_reads_drawn_number(number):
   assert result[0] == number
 
 
+class FakeBatchReader(NumberReader):
+  """묶어 읽는 부분만 정해진 답으로 바꾼다."""
+
+  def __init__(self, answers):
+    super().__init__()
+    self.answers = list(answers)
+    self.batches = []
+
+  def _recognize_many(self, blobs):
+    self.batches.append([b.shape for b in blobs])
+    return [self.answers.pop(0) for _ in blobs]
+
+
+def test_prepare_makes_model_input():
+  reader = FakeBatchReader([])
+  blob = reader.prepare(image(), BOX)
+  assert blob.shape == (3, 32, 128) and blob.dtype == np.float32
+  assert blob.min() == -1.0  # 검은 화면
+  assert reader.prepare(image(), (100, 100, 150, 200)) is None
+
+
+def test_read_prepared_reads_in_one_batch():
+  reader = FakeBatchReader([("72", 0.9), ("AB", 0.9), ("7", 0.5)])
+  blobs = [reader.prepare(image(), BOX)] * 3
+  assert reader.read_prepared(blobs) == [(72, 0.9), None, None]
+  assert reader.batches == [[(3, 32, 128)] * 3]
+  assert reader.read_prepared([]) == []
+  assert len(reader.batches) == 1  # 빈 목록은 모델을 부르지 않는다
+
+
+@pytest.mark.skipif(not MODEL.is_file(), reason="models/parseq.onnx 없음")
+def test_batched_reading_matches_single():
+  """실제 모델로 묶어 읽은 결과가 한 장씩 읽은 결과와 같다."""
+  frames = []
+  for text in ("7", "23", "88", ""):
+    frame = np.full((400, 400, 3), 225, np.uint8)
+    cv2.putText(
+      frame, text, (112, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.6,
+      (40, 30, 200), 5,
+    )
+    frames.append(frame)
+  reader = NumberReader(MODEL)
+  single = [reader.read(f, BOX) for f in frames]
+  batched = reader.read_prepared([reader.prepare(f, BOX) for f in frames])
+  assert [r and r[0] for r in batched] == [r and r[0] for r in single]
+  for a, b in zip(single, batched):
+    if a is not None:
+      assert b[1] == pytest.approx(a[1], abs=1e-4)
+
+
 def test_vote_confirmed():
   vote = vote_number([(72, 0.9), (72, 0.8), (72, 0.9), (12, 0.6)])
   assert vote["number"] == 72

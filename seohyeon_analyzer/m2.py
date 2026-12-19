@@ -154,7 +154,7 @@ def draw_tracks(image, tracked, title=""):
   return canvas
 
 
-def run_m2(
+def track_frames(
   config: MatchConfig,
   detector,
   out_dir,
@@ -162,7 +162,6 @@ def run_m2(
   end_sec: Optional[float] = None,
   sample_fps: float = 10.0,
   overlay_every: int = 50,
-  min_track_frames: int = 3,
   max_lost_sec: float = DEFAULT_MAX_LOST_SEC,
   use_camera_motion: bool = True,
   ice_settings: IceSettings = IceSettings(),
@@ -170,20 +169,17 @@ def run_m2(
   tracker_settings: Optional[TrackerSettings] = None,
   progress=None,
   on_frame=None,
-  result_name: Optional[str] = "m2_result.json",
 ) -> dict:
-  """영상 구간에 M2를 돌려 out_dir에 결과를 쓰고, 결과를 돌려준다.
+  """영상 구간의 프레임마다 사람을 찾아 Track 기록을 모은다.
 
-  detector는 낮은 점수의 박스까지 돌려줘야 한다(Tracking이 쓴다).
-  min_track_frames보다 짧은 Track은 결과에서 뺀다.
-  max_lost_sec: 놓친 Track을 기다리는 시간. tracker_settings를 직접
-  주면 쓰지 않는다.
-  use_camera_motion: 카메라 움직임만큼 Track의 예측 위치를 옮긴다.
-  overlay_every: 표본 프레임 몇 장마다 확인용 이미지를 쓸지. 0이면
-  쓰지 않는다.
-  on_frame: 프레임마다 (프레임, [(Track 번호, 기록)])으로 불린다.
-  뒤 단계가 프레임 이미지에서 색·번호를 뽑는 데 쓴다.
-  result_name: 결과 파일 이름. None이면 파일을 쓰지 않는다.
+  프레임마다 하는 일만 한다. 돌려주는 값(구간 기록)은 build_output에
+  넘겨 결과로 만든다. 구간을 나눠 돌렸으면 그 사이에 구간 기록들을
+  이어 붙인다(m5.merge_parts).
+
+  {"records": Track 번호 → 프레임별 기록 목록, "times", "frame_types",
+  "distances": 프레임별 값, "frame_size", "elapsed_sec",
+  "max_lost_frames", "camera_motion"}을 돌려준다.
+  인자 설명은 run_m2에 있다.
   """
   if tracker_settings is None:
     tracker_settings = TrackerSettings(
@@ -261,16 +257,42 @@ def run_m2(
       on_frame(frame, tracked)
     if progress is not None:
       progress(count + 1, frame.time_sec)
-  elapsed = time.monotonic() - started
+  return {
+    "records": records,
+    "times": times,
+    "frame_types": frame_types,
+    "distances": distances,
+    "frame_size": tuple(source.frame_size),
+    "elapsed_sec": time.monotonic() - started,
+    "max_lost_frames": tracker_settings.max_lost_frames,
+    "camera_motion": use_camera_motion,
+  }
 
-  segments = build_segments(times, frame_types, distances, scene_settings)
+
+def build_output(
+  config: MatchConfig,
+  raw: dict,
+  start_sec: float = 0.0,
+  end_sec: Optional[float] = None,
+  sample_fps: float = 10.0,
+  min_track_frames: int = 3,
+  scene_settings: SceneSettings = SceneSettings(),
+) -> dict:
+  """구간 기록(track_frames)을 M2 결과로 만든다.
+
+  min_track_frames보다 짧은 Track은 결과에서 뺀다.
+  """
+  times = raw["times"]
+  segments = build_segments(
+    times, raw["frame_types"], raw["distances"], scene_settings
+  )
   tracks = [
     summarize_track(track_id, boxes)
-    for track_id, boxes in sorted(records.items())
+    for track_id, boxes in sorted(raw["records"].items())
     if len(boxes) >= min_track_frames
   ]
-  width, height = source.frame_size
-  output = {
+  width, height = raw["frame_size"]
+  return {
     "match_id": config.match_id,
     "youtube_id": config.youtube_id,
     "youtube_offset_sec": config.youtube_offset_sec,
@@ -280,8 +302,8 @@ def run_m2(
       "sample_fps": sample_fps,
     },
     "tracking": {
-      "camera_motion": use_camera_motion,
-      "max_lost_frames": tracker_settings.max_lost_frames,
+      "camera_motion": raw["camera_motion"],
+      "max_lost_frames": raw["max_lost_frames"],
       "min_track_frames": min_track_frames,
     },
     "frame_size": {"width": width, "height": height},
@@ -289,10 +311,59 @@ def run_m2(
       "x": config.video_area.x if config.video_area else 0,
       "y": config.video_area.y if config.video_area else 0,
     },
-    "summary": summarize(tracks, segments, len(times), elapsed),
+    "summary": summarize(
+      tracks, segments, len(times), raw["elapsed_sec"]
+    ),
     "segments": [s.to_dict() for s in segments],
     "tracks": tracks,
   }
+
+
+def run_m2(
+  config: MatchConfig,
+  detector,
+  out_dir,
+  start_sec: float = 0.0,
+  end_sec: Optional[float] = None,
+  sample_fps: float = 10.0,
+  overlay_every: int = 50,
+  min_track_frames: int = 3,
+  max_lost_sec: float = DEFAULT_MAX_LOST_SEC,
+  use_camera_motion: bool = True,
+  ice_settings: IceSettings = IceSettings(),
+  scene_settings: SceneSettings = SceneSettings(),
+  tracker_settings: Optional[TrackerSettings] = None,
+  progress=None,
+  on_frame=None,
+  result_name: Optional[str] = "m2_result.json",
+) -> dict:
+  """영상 구간에 M2를 돌려 out_dir에 결과를 쓰고, 결과를 돌려준다.
+
+  detector는 낮은 점수의 박스까지 돌려줘야 한다(Tracking이 쓴다).
+  min_track_frames보다 짧은 Track은 결과에서 뺀다.
+  max_lost_sec: 놓친 Track을 기다리는 시간. tracker_settings를 직접
+  주면 쓰지 않는다.
+  use_camera_motion: 카메라 움직임만큼 Track의 예측 위치를 옮긴다.
+  overlay_every: 표본 프레임 몇 장마다 확인용 이미지를 쓸지. 0이면
+  쓰지 않는다.
+  on_frame: 프레임마다 (프레임, [(Track 번호, 기록)])으로 불린다.
+  뒤 단계가 프레임 이미지에서 색·번호를 뽑는 데 쓴다.
+  result_name: 결과 파일 이름. None이면 파일을 쓰지 않는다.
+  """
+  raw = track_frames(
+    config, detector, out_dir,
+    start_sec=start_sec, end_sec=end_sec, sample_fps=sample_fps,
+    overlay_every=overlay_every, max_lost_sec=max_lost_sec,
+    use_camera_motion=use_camera_motion, ice_settings=ice_settings,
+    scene_settings=scene_settings, tracker_settings=tracker_settings,
+    progress=progress, on_frame=on_frame,
+  )
+  output = build_output(
+    config, raw, start_sec=start_sec, end_sec=end_sec,
+    sample_fps=sample_fps, min_track_frames=min_track_frames,
+    scene_settings=scene_settings,
+  )
+  out_dir = Path(out_dir)
   if result_name is not None:
     (out_dir / result_name).write_text(
       json.dumps(output, ensure_ascii=False) + "\n", encoding="utf-8"
