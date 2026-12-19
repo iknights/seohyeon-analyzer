@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>관리자: 운영 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" href="/" aria-label="경기 목록">‹</a>
+  <span class="title">관리자</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<main>
+  <div class="tabs"><a href="/admin/users">사용자</a>
+    <a class="on" href="/admin/jobs">운영</a></div>
+  <div class="msg bad" id="error" hidden></div>
+  <div class="stats" id="stats"></div>
+  <div class="cols">
+    <div>
+      <div class="card" id="queue"></div>
+      <div class="card" id="failed"></div>
+    </div>
+    <div>
+      <div class="card" id="soon"></div>
+      <div class="card" id="top"></div>
+    </div>
+  </div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+// P11 관리자: 운영. 분석 대기열, 저장 공간, 곧 지워질 영상.
+const POLL_MS = 4000;
+let ops = null;
+
+function fail(message) {
+  $("error").textContent = message || "";
+  $("error").hidden = !message;
+}
+
+async function act(path) {
+  fail("");
+  try {
+    await api(path, {});
+    await load();
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+function stat(value, label, warn) {
+  return el("div", { class: "card" + (warn ? " warn" : "") },
+    el("b", {}, value), el("small", {}, label));
+}
+
+function render() {
+  const running = ops.queue.filter((j) => j.status === "running").length;
+  const disk = ops.disk;
+  fill($("stats"), 
+    stat(running + " + " + (ops.queue.length - running), "분석 중 + 대기"),
+    stat(gb(disk.used_bytes).replace("GB", "") + " / "
+      + gb(disk.total_bytes), "서버 저장 공간 쓰는 중", disk.warn),
+    stat(String(ops.soon.length), "7일 안에 지워질 영상"));
+  let waiting = 0;
+  fill($("queue"), el("h2", {}, "분석 대기열"),
+    ops.queue.length ? ops.queue.map((job) => {
+      const queued = job.status === "queued";
+      if (queued) waiting += 1;
+      return el("div", { class: "row job", style: "display:block",
+        "data-id": job.id },
+        el("div", { class: "head" }, el("b", {}, job.title),
+          el("span", { class: "st " + job.status },
+            queued ? "대기 " + waiting : "분석 중")),
+        !queued && jobBar(job),
+        el("div", { class: "meta" }, (job.user_name || "") + " · "
+          + clock(job.start_sec) + "~" + clock(job.end_sec) + " · "
+          + (queued ? "약 " + span(job.remaining_sec)
+            : job.percent + "% · 약 " + span(Math.max(1, job.remaining_sec))
+              + " 남음")),
+        el("div", { class: "act" },
+          queued && waiting > 1 && el("button", { class: "btn",
+            onclick: () => act("/api/admin/jobs/" + job.id + "/front") },
+            "맨 앞으로"),
+          el("button", { class: "btn",
+            onclick: () => act("/api/jobs/" + job.id + "/cancel") },
+            "취소")));
+    }) : el("div", { class: "meta" }, "돌고 있거나 기다리는 분석이 없습니다."));
+  fill($("failed"), el("h2", {}, "최근 실패·취소"),
+    ops.failed.length ? ops.failed.map((job) => el("div", { class: "row" },
+      el("span", { class: "grow" }, job.title,
+        el("small", {}, (job.user_name || "") + " · "
+          + clock(job.start_sec) + "~" + clock(job.end_sec)
+          + (job.error ? " · " + job.error : ""))),
+      el("span", { class: "st " + job.status }, JOB_STATUS[job.status])))
+      : el("div", { class: "meta" }, "없습니다."),
+    el("div", { class: "hint" }, "같은 실패 사유가 반복되면 분석기를"
+      + " 고쳐야 한다는 신호입니다."));
+  fill($("soon"), el("h2", {}, "곧 지워질 영상",
+    el("span", {}, "올린 영상 " + ops.videos + "개")),
+    ops.soon.length ? ops.soon.map((v) => el("div", { class: "row",
+      "data-id": v.match_id },
+      el("span", { class: "grow" }, v.title,
+        el("small", {}, v.owner_name + " · " + gb(v.bytes) + " · "
+          + (v.delete_at * 1000 <= Date.now() ? "다음 청소 때 지워짐"
+            : dayOf(v.delete_at) + "에 지워짐"))),
+      el("button", { class: "btn", onclick: () => act(
+        "/api/admin/videos/" + v.match_id + "/extend") },
+        ops.extend_days + "일 더"),
+      el("button", { class: "btn", onclick: () => {
+        if (confirm(v.title + "의 영상을 지금 지울까요? 분석 결과는"
+          + " 남습니다. 되돌릴 수 없습니다.")) {
+          act("/api/admin/videos/" + v.match_id + "/delete");
+        }
+      } }, "지금 지우기")))
+      : el("div", { class: "meta" }, "7일 안에 지워질 영상이 없습니다."),
+    el("div", { class: "hint" }, "보관 기간이 지난 영상은 한 시간마다"
+      + " 자동으로 지웁니다. 영상이 지워져도 분석 결과와 수정 내용은"
+      + " 남습니다. 연장은 그 영상 하나의 날짜만 미룹니다."));
+  fill($("top"), el("h2", {}, "저장 공간 많이 쓰는 사용자"),
+    ops.top_users.length ? ops.top_users.map((u) => el("div",
+      { class: "row" }, el("span", { class: "grow" }, u.name),
+      gb(u.used_bytes) + (u.quota_gb === null ? "" : " / " + u.quota_gb
+        + "GB"))) : el("div", { class: "meta" }, "올린 영상이 없습니다."));
+}
+
+async function load() {
+  ops = await api("/api/admin/ops");
+  render();
+}
+
+(async () => {
+  await setupTop();
+  try {
+    await load();
+  } catch (error) {
+    fail(error.message);
+    return;
+  }
+  setInterval(() => { if (!document.hidden) load().catch(() => {}); },
+    POLL_MS);
+})();
+</script>
+</body>
+</html>

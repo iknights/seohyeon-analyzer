@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>관리자: 사용자 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" href="/" aria-label="경기 목록">‹</a>
+  <span class="title">관리자</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<main>
+  <div class="tabs"><a class="on" href="/admin/users">사용자</a>
+    <a href="/admin/jobs">운영</a></div>
+  <div class="msg bad" id="error" hidden></div>
+  <div class="tools">
+    <input class="input" id="search" placeholder="이름·메일로 찾기">
+    <button class="btn main" id="add">+ 사용자 등록</button>
+  </div>
+  <div class="chips" id="filters" style="margin-bottom:10px"></div>
+  <div class="cols">
+    <div class="card" id="list" style="padding:0;overflow:hidden"></div>
+    <div id="panel"></div>
+  </div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+// P10 관리자: 사용자. 등록하면 초대 주소가 만들어지고, 관리자가 그
+// 주소를 복사해 전한다(메일을 보내지 않는다).
+const STATUS = { active: "사용 중", invited: "초대 중", suspended: "중지" };
+const DAYS = [[0, "확인이 끝나면 지움"], [7, "7일"], [30, "30일"],
+  [90, "90일"], [null, "지우지 않음"]];
+let users = [];
+let defaults = {};
+let filter = "all";
+let editing = null;   // 고치는 사용자 번호, "new", 또는 null
+let invite = null;    // 방금 만든 초대: {name, token}
+
+function days(value) {
+  const found = DAYS.find(([d]) => d === value);
+  return value === 0 ? "확인 뒤 지움" : found ? found[1] : value + "일";
+}
+
+function usage(u) {
+  return gb(u.used_bytes) + (u.quota_gb === null ? "" : " / "
+    + u.quota_gb + "GB");
+}
+
+function fail(message) {
+  $("error").textContent = message || "";
+  $("error").hidden = !message;
+}
+
+async function load() {
+  const data = await api("/api/admin/users");
+  users = data.users;
+  defaults = data.defaults;
+  render();
+}
+
+function renderList() {
+  const word = $("search").value.trim().toLowerCase();
+  const kinds = [
+    ["all", "전체", () => true],
+    ["coach", "코치", (u) => u.role === "coach"],
+    ["parent", "학부모", (u) => u.role === "parent"],
+    ["admin", "관리자", (u) => u.role === "admin"],
+    ["invited", "초대 중", (u) => u.status === "invited"],
+    ["suspended", "중지", (u) => u.status === "suspended"],
+  ];
+  fill($("filters"), ...kinds.map(([key, name, test]) =>
+    el("span", { class: "chip" + (filter === key ? " on" : ""),
+      onclick: () => { filter = key; render(); } },
+    name + " " + users.filter(test).length)));
+  const test = kinds.find(([key]) => key === filter)[2];
+  const shown = users.filter(test).filter((u) => !word
+    || (u.name + " " + u.email).toLowerCase().includes(word));
+  fill($("list"), ...(shown.length ? shown.map((u) =>
+    el("div", { class: "person" + (editing === u.id ? " on" : ""),
+      "data-id": u.id, onclick: () => {
+        editing = u.id;
+        invite = null;
+        render();
+      } },
+    el("span", { class: "grow" }, u.name,
+      el("small", {}, u.email),
+      el("small", {}, ROLE[u.role] + " · 영상 " + days(u.retention_days)
+        + " · " + usage(u) + (u.status === "invited" && u.invite_expires
+          ? " · 초대 주소 " + Math.max(1, Math.ceil((u.invite_expires
+            - Date.now() / 1000) / 86400)) + "일 남음"
+          : u.last_login ? " · 마지막 로그인 " + dayOf(u.last_login) : ""))),
+    el("span", { class: "st " + u.status }, STATUS[u.status])))
+    : [el("div", { class: "fold" }, "찾는 사용자가 없습니다.")]));
+}
+
+function inviteCard() {
+  const url = location.origin + "/invite/" + invite.token;
+  const box = el("input", { class: "input", id: "invite-url",
+    readonly: "", value: url });
+  const done = el("span", { class: "meta" });
+  return el("div", { class: "card", id: "invite" },
+    el("h2", {}, invite.name + " 님의 초대 주소"),
+    el("div", { class: "meta" }, "아래 주소를 복사해 메신저로 전해 주세요."
+      + " 7일 동안, 한 번만 쓸 수 있습니다. 이 화면을 벗어나면 다시 볼 수"
+      + " 없습니다."),
+    el("div", { class: "copy" }, box,
+      el("button", { class: "btn main", onclick: async () => {
+        box.select();
+        try {
+          await navigator.clipboard.writeText(url);
+          done.textContent = "복사했습니다.";
+        } catch (e) {
+          // 주소가 https가 아니면 브라우저가 복사를 막는다.
+          done.textContent = "주소 칸을 길게 눌러 복사해 주세요.";
+        }
+      } }, "복사")), done);
+}
+
+function formCard() {
+  const fresh = editing === "new";
+  const user = fresh ? { name: "", email: "", role: "parent",
+    ...defaults.parent, status: "invited" }
+    : users.find((u) => u.id === editing);
+  if (!user) return null;
+  const error = el("div", { class: "msg bad", hidden: "" });
+  const name = el("input", { class: "input", id: "u-name",
+    value: user.name, maxlength: "40" });
+  const email = el("input", { class: "input", id: "u-email", type: "email",
+    value: user.email });
+  const role = el("select", { class: "input", id: "u-role" },
+    Object.entries(ROLE).map(([key, label]) => el("option",
+      { value: key, selected: key === user.role ? "" : null }, label)));
+  const options = DAYS.some(([d]) => d === user.retention_days) ? DAYS
+    : [...DAYS, [user.retention_days, user.retention_days + "일"]];
+  const keep = el("select", { class: "input", id: "u-days" },
+    options.map(([value, label]) => el("option", { value: String(value),
+      selected: value === user.retention_days ? "" : null }, label)));
+  const quota = el("input", { class: "input", id: "u-quota",
+    type: "number", min: "0", step: "1", placeholder: "한도 없음",
+    value: user.quota_gb === null ? "" : user.quota_gb });
+  // 등록할 때는 역할을 고르면 그 역할의 기본값이 들어간다.
+  role.addEventListener("change", () => {
+    if (!fresh) return;
+    const d = defaults[role.value];
+    keep.value = String(d.retention_days);
+    quota.value = d.quota_gb === null ? "" : d.quota_gb;
+  });
+  const values = () => ({
+    name: name.value, email: email.value, role: role.value,
+    retention_days: keep.value === "null" ? null : Number(keep.value),
+    quota_gb: quota.value === "" ? null : Number(quota.value),
+  });
+  const fail2 = (e) => {
+    error.textContent = e.message;
+    error.hidden = false;
+  };
+  const save = async (extra) => {
+    try {
+      if (fresh) {
+        const made = await api("/api/admin/users", values());
+        invite = { name: made.user.name, token: made.invite };
+        editing = made.user.id;
+      } else {
+        await api("/api/admin/users/" + user.id, { ...values(), ...extra });
+      }
+      await load();
+    } catch (e) {
+      fail2(e);
+    }
+  };
+  const choice = el("div", { id: "apply" });
+  // 보관 기간을 바꿀 때는 이미 올린 영상에도 적용할지 먼저 묻는다.
+  const trySave = async () => {
+    const next = values();
+    if (fresh || next.retention_days === user.retention_days) {
+      save({});
+      return;
+    }
+    let hit;
+    try {
+      hit = await api("/api/admin/users/" + user.id + "/preview",
+        { retention_days: next.retention_days });
+    } catch (e) {
+      fail2(e);
+      return;
+    }
+    fill(choice, el("div", { class: "msg info" },
+      "보관 기간을 " + days(user.retention_days) + " → "
+      + days(next.retention_days) + "(으)로 바꿉니다. 이미 올린 영상에도"
+      + " 적용하면 " + (hit.count ? "기간이 지난 영상 " + hit.count + "개("
+        + gb(hit.bytes) + ")가 바로 지워집니다. 분석 결과는 남습니다."
+        : "지금 지워지는 영상은 없습니다.")),
+      el("button", { class: "btn wide", id: "apply-new",
+        onclick: () => save({ apply_existing: false }) },
+        "앞으로 올리는 영상부터 적용"),
+      el("button", { class: "btn wide", id: "apply-all",
+        onclick: () => save({ apply_existing: true }) },
+        "이미 올린 영상에도 적용"),
+      el("button", { class: "btn wide",
+        onclick: () => fill(choice) }, "취소"));
+  };
+  return el("div", { class: "card", id: "form" },
+    el("h2", {}, fresh ? "사용자 등록" : user.name,
+      el("span", {}, el("a", { href: "#", onclick: (event) => {
+        event.preventDefault();
+        editing = invite = null;
+        render();
+      } }, "닫기"))),
+    el("label", {}, "이름"), name,
+    el("label", {}, "메일 주소 (로그인에 씀)"), email,
+    el("label", {}, "역할"), role,
+    el("label", {}, "영상 보관 기간"), keep,
+    el("label", {}, "저장 한도 (GB, 비우면 한도 없음)"), quota,
+    el("div", { class: "hint" }, "영상은 올린 사람의 보관 기간을 따릅니다."
+      + " 한도를 넘으면 새 영상을 올릴 수 없고 이미 있는 것은 그대로"
+      + " 남습니다."),
+    error, choice,
+    el("button", { class: "btn main wide", id: "u-save", onclick: trySave },
+      fresh ? "등록하고 초대 주소 만들기" : "저장"),
+    !fresh && user.status !== "suspended" && el("button",
+      { class: "btn wide", id: "u-invite", onclick: async () => {
+        try {
+          const made = await api("/api/admin/users/" + user.id + "/invite",
+            {});
+          invite = { name: user.name, token: made.invite };
+          await load();
+        } catch (e) {
+          fail2(e);
+        }
+      } }, user.status === "invited" ? "초대 주소 다시 만들기"
+        : "초대 주소 다시 만들기 (비밀번호를 잊었을 때)"),
+    !fresh && user.status !== "invited" && el("button", { class: "btn wide",
+      id: "u-stop", onclick: async () => {
+        const stop = user.status === "active";
+        if (stop && !confirm(user.name + " 님의 사용을 중지할까요? 로그인이"
+          + " 막히고, 올린 경기와 공유는 남습니다.")) return;
+        try {
+          await api("/api/admin/users/" + user.id,
+            { status: stop ? "suspended" : "active" });
+          await load();
+        } catch (e) {
+          fail2(e);
+        }
+      } }, user.status === "active" ? "사용 중지" : "다시 사용"));
+}
+
+function render() {
+  renderList();
+  fill($("panel"), ...[invite && inviteCard(),
+    editing !== null && formCard()].filter(Boolean));
+}
+
+$("search").addEventListener("input", renderList);
+$("add").addEventListener("click", () => {
+  editing = "new";
+  invite = null;
+  render();
+  $("panel").scrollIntoView({ behavior: "smooth" });
+});
+
+(async () => {
+  await setupTop();
+  try {
+    await load();
+  } catch (error) {
+    fail(error.message);
+    $("add").disabled = true;
+  }
+})();
+</script>
+</body>
+</html>

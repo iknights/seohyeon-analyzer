@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 설정 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" href="/" aria-label="경기 목록">‹</a>
+  <span class="title">내 설정</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<main>
+  <div class="cols">
+    <div>
+      <div class="card" id="info"></div>
+      <div class="card" id="players"></div>
+    </div>
+    <div>
+      <div class="card" id="space"></div>
+      <div class="card" id="login"></div>
+    </div>
+  </div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+// P9 내 설정: 내 정보, 내 선수, 저장 공간, 비밀번호.
+let me = null;
+let adding = false;
+let changing = false;
+
+function days(value) {
+  return value === null ? "지우지 않음"
+    : value === 0 ? "확인이 끝나면 지움" : value + "일";
+}
+
+function renderInfo() {
+  const user = me.user;
+  fill($("info"), el("h2", {}, "내 정보"),
+    el("div", { class: "row" }, el("span", { class: "grow" }, "이름",
+      el("small", {}, user.name)),
+      el("button", { class: "btn", id: "rename", onclick: async () => {
+        const name = prompt("이름", user.name);
+        if (name === null) return;
+        try {
+          me.user = (await api("/api/me", { name })).user;
+          renderInfo();
+        } catch (error) {
+          alert(error.message);
+        }
+      } }, "고치기")),
+    el("div", { class: "row" }, el("span", { class: "grow" }, "메일 주소",
+      el("small", {}, user.email + " · 바꾸려면 관리자에게 요청합니다"))),
+    el("div", { class: "row" }, el("span", { class: "grow" }, "역할"),
+      ROLE[user.role]),
+    user.role === "admin" && el("a", { class: "row", href: "/admin/users" },
+      el("span", { class: "grow" }, "관리자 화면"), "›"));
+}
+
+function renderPlayers() {
+  const error = el("div", { class: "msg bad", hidden: "" });
+  const teams = Object.keys(me.teams);
+  const team = el("input", { class: "input", id: "p-team",
+    list: "p-teams", placeholder: "팀 이름", maxlength: "40" });
+  const pick = el("select", { class: "input", id: "p-pick", hidden: "" });
+  const number = el("input", { class: "input", id: "p-number",
+    type: "number", min: "0", max: "99", placeholder: "등번호" });
+  const name = el("input", { class: "input", id: "p-name",
+    placeholder: "선수 이름 (없어도 됩니다)", maxlength: "40" });
+  // 팀에 로스터가 있으면 거기서 고르고, 없으면 번호를 직접 적는다.
+  const teamChanged = () => {
+    const roster = (me.teams[team.value.trim()] || {}).roster || [];
+    pick.hidden = !roster.length;
+    number.hidden = name.hidden = Boolean(roster.length);
+    fill(pick, ...roster.map((p) => el("option",
+      { value: p.number, "data-name": p.name },
+      p.number + " " + p.name)));
+  };
+  team.addEventListener("input", teamChanged);
+  const form = el("div", {},
+    el("datalist", { id: "p-teams" },
+      teams.map((t) => el("option", { value: t }))),
+    el("label", {}, "팀"), team,
+    el("label", {}, "선수"), pick,
+    el("div", { class: "two" }, number, name), error,
+    el("div", { class: "hint" }, "팀에 로스터가 있으면 거기서 고르고,"
+      + " 없으면 번호를 직접 적습니다. 팀 이름은 경기에 적힌 것과 같아야"
+      + " 합니다."),
+    el("button", { class: "btn main wide", id: "p-save", onclick:
+      async () => {
+        const chosen = pick.hidden ? null : pick.selectedOptions[0];
+        try {
+          me.players = (await api("/api/me/players", {
+            team: team.value,
+            number: chosen ? Number(chosen.value)
+              : (number.value === "" ? null : Number(number.value)),
+            name: chosen ? chosen.dataset.name : name.value,
+          })).players;
+          adding = false;
+          renderPlayers();
+        } catch (e) {
+          error.textContent = e.message;
+          error.hidden = false;
+        }
+      } }, "더하기"));
+  fill($("players"), 
+    el("h2", {}, "내 선수", el("span", {}, el("a", { href: "#",
+      id: "p-add", onclick: (event) => {
+        event.preventDefault();
+        adding = !adding;
+        renderPlayers();
+      } }, adding ? "닫기" : "+ 더하기"))),
+    me.players.length ? me.players.map((p) => el("div", { class: "row" },
+      el("span", { class: "num" }, p.number),
+      el("span", { class: "grow" }, p.name || "(이름 없음)",
+        el("small", {}, p.team)),
+      el("button", { class: "btn", "aria-label": "빼기", onclick:
+        async () => {
+          me.players = (await api("/api/me/players/" + p.id + "/remove",
+            {})).players;
+          renderPlayers();
+        } }, "✕")))
+      : el("div", { class: "meta" }, "등록한 선수가 없습니다."),
+    el("div", { class: "hint" }, "등록한 선수가 나오는 경기는 그 선수가"
+      + " 골라진 채로 열리고, 선수 요약에 \"내 선수\"로 표시됩니다."),
+    adding && form);
+}
+
+function renderSpace() {
+  const space = me.space;
+  const quota = space.quota_bytes;
+  fill($("space"), el("h2", {}, "저장 공간"),
+    el("div", { class: "row" }, el("span", { class: "grow" }, "쓰는 중"),
+      gb(space.used_bytes) + (quota === null ? "" : " / " + gb(quota))),
+    quota !== null && el("div", { class: "bar" }, el("i", { style: "width:"
+      + Math.min(100, 100 * space.used_bytes / Math.max(1, quota))
+      + "%" })),
+    el("div", { class: "row" }, el("span", { class: "grow" },
+      "영상 보관 기간", el("small", {}, "관리자가 정합니다")),
+      days(space.retention_days)),
+    el("div", { class: "row" }, el("span", { class: "grow" },
+      "7일 안에 지워지는 영상"), me.soon.length + "개"),
+    me.soon.map((v) => el("a", { class: "row",
+      href: "/matches/" + v.match_id }, el("span", { class: "grow" },
+      v.title, el("small", {}, gb(v.bytes) + " · "
+        + dayOf(v.delete_at) + "에 지워짐. 분석 결과는 남습니다")), "›")));
+}
+
+function renderLogin() {
+  const error = el("div", { class: "msg bad", hidden: "" });
+  const current = el("input", { class: "input", id: "pw-current",
+    type: "password", autocomplete: "current-password",
+    placeholder: "지금 비밀번호" });
+  const fresh = el("input", { class: "input", id: "pw-new",
+    type: "password", autocomplete: "new-password",
+    placeholder: "새 비밀번호 (8자 이상)" });
+  const again = el("input", { class: "input", id: "pw-again",
+    type: "password", autocomplete: "new-password",
+    placeholder: "새 비밀번호 한 번 더" });
+  const fail = (message) => {
+    error.textContent = message;
+    error.hidden = false;
+  };
+  fill($("login"), el("h2", {}, "로그인"),
+    el("a", { class: "row", href: "#", id: "pw-open", onclick: (event) => {
+      event.preventDefault();
+      changing = !changing;
+      renderLogin();
+    } }, el("span", { class: "grow" }, "비밀번호 바꾸기"),
+      changing ? "닫기" : "›"),
+    changing && el("div", {}, current,
+      el("div", { style: "height:6px" }), fresh,
+      el("div", { style: "height:6px" }), again, error,
+      el("button", { class: "btn main wide", id: "pw-save", onclick:
+        async () => {
+          if (fresh.value !== again.value) {
+            fail("새 비밀번호 두 개가 다릅니다.");
+            return;
+          }
+          try {
+            await api("/api/me/password",
+              { current: current.value, new: fresh.value });
+            changing = false;
+            renderLogin();
+            alert("비밀번호를 바꿨습니다. 다른 기기의 로그인은 끊겼습니다.");
+          } catch (e) {
+            fail(e.message);
+          }
+        } }, "바꾸기")),
+    el("a", { class: "row", href: "#", onclick: async (event) => {
+      event.preventDefault();
+      await api("/api/logout", {});
+      location.href = "/login";
+    } }, el("span", { class: "grow" }, "로그아웃"), "›"));
+}
+
+(async () => {
+  await setupTop();
+  me = ME;
+  renderInfo();
+  renderPlayers();
+  renderSpace();
+  renderLogin();
+})();
+</script>
+</body>
+</html>

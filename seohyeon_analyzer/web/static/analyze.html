@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구간 선택 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" id="back" href="/" aria-label="경기">‹</a>
+  <span class="title" id="title">구간 선택</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<div id="viewer">
+  <div id="left">
+    <div id="stage">
+      <video id="video" playsinline preload="metadata"></video>
+    </div>
+    <div class="ctl">
+      <button class="btn" id="play" aria-label="재생">▶</button>
+      <span id="now" class="meta">0:00</span>
+      <span class="grow"><input type="range" id="seek" min="0" max="1"
+        step="0.1" value="0" aria-label="재생 위치"></span>
+    </div>
+    <div id="pickbar">
+      <div class="band" id="band"></div>
+      <div class="legend">
+        <span><i style="background:var(--main)"></i>고른 구간</span>
+        <span><i style="background:#b9c4d6"></i>이미 분석한 구간</span>
+        <span id="draft"></span>
+      </div>
+      <div class="two">
+        <button class="btn" id="from">여기부터</button>
+        <button class="btn" id="to">여기까지</button>
+      </div>
+    </div>
+  </div>
+  <div id="side">
+    <div class="card">
+      <h2>분석할 구간</h2>
+      <div id="ranges"></div>
+      <div class="two" style="margin-top:8px">
+        <button class="btn" id="whole">영상 전체</button>
+        <button class="btn" id="clear">모두 지우기</button>
+      </div>
+      <div class="hint">영상을 재생하거나 막대를 옮겨 시작 자리에서
+        "여기부터", 끝 자리에서 "여기까지"를 누르면 구간이 더해집니다.
+        휴식·광고를 빼고 피리어드별로 고르면 그만큼 빨리 끝납니다.</div>
+    </div>
+    <div class="card">
+      <div class="row" style="border:0"><span class="grow">합계</span>
+        <b id="total"></b></div>
+      <div class="row"><span class="grow">예상 시간
+        <small id="waiting"></small></span><b id="guess"></b></div>
+      <div class="msg bad" id="error" hidden></div>
+      <button class="btn main wide" id="start">분석 시작</button>
+      <div class="hint">시작하면 화면을 닫아도 서버에서 계속됩니다.
+        한 번에 3건까지 줄 세울 수 있습니다.</div>
+    </div>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// P5 구간 선택. 처음에는 영상 전체가 골라져 있다.
+const matchId = location.pathname.split("/")[2];
+const video = $("video");
+let duration = 0;
+let ranges = [];       // [[시작, 끝], ...] 시간순, 서로 겹치지 않는다
+let draftStart = null; // "여기부터"를 누른 자리
+let analyzed = [];     // 이미 분석했거나 분석 중인 구간
+let speed = 1;
+let waitSec = 0;
+let minRange = 10;
+
+function fail(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
+}
+
+// 구간을 더한다. 겹치거나 맞닿은 구간은 하나로 합친다.
+function add(start, end) {
+  const merged = [];
+  for (const [s, e] of [...ranges, [start, end]].sort((a, b) =>
+    a[0] - b[0])) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  ranges = merged;
+}
+
+function isWhole() {
+  return ranges.length === 1 && ranges[0][0] === 0
+    && ranges[0][1] === duration;
+}
+
+function render() {
+  const pct = (sec) => (100 * sec / duration) + "%";
+  const piece = (kind, s, e) => el("i", { class: kind,
+    style: "left:" + pct(s) + ";width:" + pct(Math.max(e - s, 0)) });
+  fill($("band"), 
+    ...analyzed.map(([s, e]) => piece("was", s, e)),
+    ...ranges.map(([s, e]) => piece("pick", s, e)),
+    draftStart !== null && el("i", { class: "mark",
+      style: "left:" + pct(draftStart) }));
+  $("draft").textContent = draftStart === null ? ""
+    : "시작 자리 " + clock(draftStart) + " · 끝 자리에서 \"여기까지\"";
+  fill($("ranges"), ...(ranges.length ? ranges.map(([s, e], i) =>
+    el("div", { class: "row" },
+      el("span", { class: "grow", style: "cursor:pointer",
+        onclick: () => { video.currentTime = s; } },
+        (i + 1) + ". " + clock(s) + " ~ " + clock(e),
+        el("small", {}, isWhole() ? "영상 전체 · " + span(e - s)
+          : span(e - s))),
+      el("button", { class: "btn", onclick: () => {
+        ranges.splice(i, 1);
+        render();
+      } }, "지우기")))
+    : [el("div", { class: "meta" }, "고른 구간이 없습니다.")]));
+  const total = ranges.reduce((sum, [s, e]) => sum + (e - s), 0);
+  $("total").textContent = span(total);
+  $("guess").textContent = total ? "약 " + span(Math.max(60,
+    total * speed + waitSec)) : "-";
+  $("waiting").textContent = waitSec
+    ? "앞선 분석 약 " + span(waitSec) + " 포함" : "";
+  $("start").disabled = !ranges.length;
+}
+
+$("from").addEventListener("click", () => {
+  fail("");
+  draftStart = video.currentTime;
+  render();
+});
+$("to").addEventListener("click", () => {
+  fail("");
+  const end = Math.min(duration, video.currentTime);
+  if (draftStart === null) {
+    fail("먼저 시작 자리에서 \"여기부터\"를 눌러 주세요.");
+  } else if (end - draftStart < minRange) {
+    fail("구간은 " + minRange + "초 이상이어야 합니다. 끝 자리를 더 뒤로"
+      + " 옮겨 주세요.");
+  } else {
+    // 처음의 "영상 전체"는 직접 고르기 시작하면 치운다.
+    if (isWhole()) ranges = [];
+    add(draftStart, end);
+    draftStart = null;
+  }
+  render();
+});
+$("whole").addEventListener("click", () => {
+  fail("");
+  ranges = [[0, duration]];
+  draftStart = null;
+  render();
+});
+$("clear").addEventListener("click", () => {
+  fail("");
+  ranges = [];
+  draftStart = null;
+  render();
+});
+$("start").addEventListener("click", async () => {
+  fail("");
+  $("start").disabled = true;
+  try {
+    await api("/api/matches/" + matchId + "/analyses", { ranges });
+    location.href = "/matches/" + matchId;
+  } catch (error) {
+    fail(error.message);
+    $("start").disabled = false;
+  }
+});
+
+$("play").addEventListener("click", () => {
+  if (video.paused) video.play(); else video.pause();
+});
+video.addEventListener("play", () => { $("play").textContent = "❚❚"; });
+video.addEventListener("pause", () => { $("play").textContent = "▶"; });
+video.addEventListener("timeupdate", () => {
+  $("now").textContent = clock(video.currentTime) + " / " + clock(duration);
+  if (document.activeElement !== $("seek")) {
+    $("seek").value = video.currentTime;
+  }
+});
+$("seek").addEventListener("input", () => {
+  video.currentTime = Number($("seek").value);
+});
+
+(async () => {
+  await setupTop();
+  let match;
+  try {
+    match = await api("/api/matches/" + matchId);
+  } catch (error) {
+    fail(error.message);
+    return;
+  }
+  document.title = "구간 선택 · " + match.title;
+  $("title").textContent = "구간 선택 · " + match.title;
+  $("back").href = "/matches/" + matchId;
+  if (match.perm !== "owner" || !match.video.exists) {
+    fail(match.video.exists ? "경기를 올린 사람만 분석을 시작할 수 있습니다."
+      : "서버에 영상이 없어 분석할 수 없습니다.");
+    $("start").disabled = true;
+    return;
+  }
+  duration = match.video.duration_sec;
+  $("seek").max = duration;
+  $("now").textContent = "0:00 / " + clock(duration);
+  video.src = videoSrc(matchId);
+  analyzed = match.analyses.filter((a) => a.status === "done")
+    .map((a) => [a.start_sec, a.end_sec]);
+  ranges = [[0, duration]];
+  render();
+  watchJobs((data) => {
+    speed = data.speed;
+    waitSec = data.wait_sec;
+    minRange = data.min_range_sec;
+    render();
+  });
+})();
+</script>
+</body>
+</html>

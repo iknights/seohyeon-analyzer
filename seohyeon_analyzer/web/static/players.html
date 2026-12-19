@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>선수 요약 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" id="back" href="/" aria-label="경기">‹</a>
+  <span class="title" id="title">선수 요약</span>
+  <button class="btn" id="export">내보내기</button>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<main>
+  <div class="card" id="exports" hidden>
+    <h2>내보내기</h2>
+    <a class="row" id="ex-players"><span class="grow">선수 요약 표 (CSV)
+      <small>팀, 번호, 이름, 나온 시간, 구간 수, 처음·마지막, 상태</small>
+    </span>›</a>
+    <a class="row" id="ex-segments"><span class="grow">선수별 구간 목록 (CSV)
+      <small>선수마다 구간의 시작·끝 시각</small></span>›</a>
+    <a class="row" id="ex-result"><span class="grow">분석 결과 전체 (파일)
+      <small>보관용. 영상은 들어가지 않습니다</small></span>›</a>
+  </div>
+  <div class="msg bad" id="error" hidden></div>
+  <div class="chips" id="filters" style="margin-bottom:10px"></div>
+  <div class="msg info">"나온 시간"은 중계 화면에 잡힌 시간입니다. 출전
+    시간(빙판 위에 있던 시간)이 아닙니다. 카메라가 비추지 않은 동안은
+    세지 못합니다. <span id="range"></span></div>
+  <div class="tools" id="sortbox">
+    <select class="input" id="sort" aria-label="정렬">
+      <option value="seconds">나온 시간이 긴 순서</option>
+      <option value="number">번호 순서</option>
+      <option value="segments">구간이 많은 순서</option>
+      <option value="first">먼저 나온 순서</option>
+    </select>
+  </div>
+  <div class="card" id="table" style="padding:0;overflow:hidden"></div>
+  <div class="hint" id="unknown"></div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+// P8 선수 요약. 한 줄을 누르면 재생·확인이 그 선수가 골라진 채로 열린다.
+const matchId = location.pathname.split("/")[2];
+const wanted = new URLSearchParams(location.search).get("analysis");
+const STATUS = {
+  CONFIRMED: "확정", CONFIRMED_CANDIDATE: "확정 후보", CANDIDATE: "후보",
+  REVIEW_NEEDED: "확인 필요", MISSING: "없음",
+};
+// 정렬: [값을 꺼내는 함수, 큰 것부터인지]
+const SORTS = {
+  seconds: [(p) => p.seconds, true],
+  number: [(p) => p.number, false],
+  segments: [(p) => p.segments, true],
+  first: [(p) => (p.first === null ? Infinity : p.first), false],
+  team: [(p) => p.team_name, false],
+  name: [(p) => p.name || "￿", false],
+  last: [(p) => (p.last === null ? -1 : p.last), true],
+  status: [(p) => Object.keys(STATUS).indexOf(p.status), false],
+};
+let table = null;
+let team = "all";
+let sort = "seconds";
+let reverse = false;
+
+function link(p) {
+  return "/matches/" + matchId + "/view?analysis=" + table.analysisId
+    + "&team=" + encodeURIComponent(p.team) + "&number=" + p.number;
+}
+
+function badge(p) {
+  return el("span", { class: "bdg " + (p.status === "MISSING" ? "UNKNOWN"
+    : p.status) }, STATUS[p.status] || p.status);
+}
+
+// 내 설정에 등록한 "내 선수"면 표시를 붙인다.
+function mine(p) {
+  return ME.players.some((m) => m.number === p.number
+    && m.team === p.team_name) && el("span", { class: "me" }, "내 선수");
+}
+
+function rows() {
+  const [value, bigFirst] = SORTS[sort];
+  const sign = (bigFirst ? -1 : 1) * (reverse ? -1 : 1);
+  return table.players.filter((p) => team === "all" || p.team === team)
+    .sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      return sign * (x < y ? -1 : x > y ? 1 : 0)
+        || b.seconds - a.seconds || a.number - b.number;
+    });
+}
+
+function render() {
+  fill($("filters"), ...[["all", "전체"], ...table.teams].map(
+    ([key, name]) => el("span", {
+      class: "chip" + (team === key ? " on" : ""),
+      onclick: () => { team = key; render(); },
+    }, name + " " + table.players.filter((p) => key === "all"
+      || p.team === key).length)));
+  const list = rows();
+  const wide = window.matchMedia("(min-width: 820px)").matches;
+  $("sortbox").hidden = wide;
+  if (!list.length) {
+    fill($("table"), el("div", { class: "fold" },
+      "번호가 붙은 선수가 없습니다."));
+  } else if (wide) {
+    const head = [["team", "팀"], ["number", "번호"], ["name", "이름"],
+      ["seconds", "나온 시간"], ["segments", "구간 수"], ["first", "처음"],
+      ["last", "마지막"], ["status", "상태"]];
+    fill($("table"), el("table", { class: "grid" },
+      el("thead", {}, el("tr", {}, head.map(([key, name]) =>
+        el("th", { onclick: () => {
+          reverse = sort === key ? !reverse : false;
+          sort = key;
+          render();
+        } }, name + (sort === key ? (reverse ? " ▴" : " ▾") : ""))),
+        el("th", {}))),
+      el("tbody", {}, list.map((p) => {
+        const missing = p.status === "MISSING";
+        return el("tr", { class: missing ? "none" : "", onclick: () => {
+          if (!missing) location.href = link(p);
+        } },
+          el("td", {}, p.team_name),
+          el("td", {}, el("span", { class: "num" }, p.number)),
+          el("td", {}, p.name || "—", mine(p)),
+          el("td", {}, missing ? "—" : span(p.seconds)),
+          el("td", {}, missing ? "—" : p.segments),
+          el("td", {}, missing ? "—" : clock(p.first)),
+          el("td", {}, missing ? "—" : clock(p.last)),
+          el("td", {}, badge(p)),
+          el("td", {}, !missing && el("a", { class: "btn",
+            href: link(p) }, "재생")));
+      }))));
+  } else {
+    fill($("table"), ...list.map((p) => {
+      const missing = p.status === "MISSING";
+      return el(missing ? "div" : "a", {
+        class: "person" + (missing ? " none" : ""),
+        href: missing ? null : link(p),
+      },
+        el("span", { class: "num" }, p.number),
+        el("span", { class: "grow" },
+          (p.name || p.team_name) + (p.name && team === "all"
+            ? " · " + p.team_name : ""), mine(p),
+          el("small", {}, missing ? "아직 찾지 못함"
+            : span(p.seconds) + " · 구간 " + p.segments + "개")),
+        badge(p), !missing && "›");
+    }));
+  }
+  const unknown = table.unknown;
+  $("unknown").textContent = unknown.people
+    ? "번호를 못 읽은 사람: 합계 " + span(unknown.seconds) + "("
+      + unknown.people + "명). 어느 선수에게도 더해지지 않아 선수의 나온"
+      + " 시간은 실제보다 적습니다. 재생·확인에서 지정하면 표에 더해집니다."
+    : "";
+}
+
+$("export").addEventListener("click", () => {
+  $("exports").hidden = !$("exports").hidden;
+});
+$("sort").addEventListener("change", () => {
+  sort = $("sort").value;
+  reverse = false;
+  render();
+});
+window.addEventListener("resize", () => { if (table) render(); });
+
+(async () => {
+  await setupTop();
+  $("back").href = "/matches/" + matchId;
+  try {
+    table = await api("/api/matches/" + matchId + "/players"
+      + (wanted ? "?analysis=" + wanted : ""));
+  } catch (error) {
+    $("error").textContent = error.message;
+    $("error").hidden = false;
+    $("export").hidden = true;
+    return;
+  }
+  document.title = "선수 요약 · " + table.title;
+  $("title").textContent = "선수 요약 · " + table.title;
+  $("range").textContent = "분석한 구간 " + clock(table.range.start)
+    + " ~ " + clock(table.range.end);
+  const base = "/api/matches/" + matchId + "/export/";
+  const query = "?analysis=" + table.analysisId;
+  $("ex-players").href = base + "players.csv" + query;
+  $("ex-segments").href = base + "segments.csv" + query;
+  $("ex-result").href = base + "result.json" + query;
+  render();
+})();
+</script>
+</body>
+</html>

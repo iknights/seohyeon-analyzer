@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>비밀번호 정하기 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="login">
+  <form class="card" id="form">
+    <div class="brand"><b>SEOHYEON Analyzer</b>
+      <span id="who">초대 주소를 확인하는 중입니다.</span></div>
+    <div id="fields" hidden>
+      <label for="password">쓸 비밀번호 (8자 이상)</label>
+      <input class="input" id="password" type="password"
+        autocomplete="new-password" minlength="8" required>
+      <label for="again">비밀번호 한 번 더</label>
+      <input class="input" id="again" type="password"
+        autocomplete="new-password" required>
+      <button class="btn main wide" id="submit">비밀번호 정하기</button>
+    </div>
+    <div class="msg bad" id="error" hidden></div>
+    <a class="btn wide" id="go" href="/login" hidden>로그인하러 가기</a>
+  </form>
+  <div class="under">이 주소는 한 번만 쓸 수 있습니다.</div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// 초대 주소로 들어와 비밀번호를 정한다(처음 등록, 비밀번호를 잊었을 때).
+const token = location.pathname.split("/")[2];
+
+function fail(message) {
+  $("error").textContent = message;
+  $("error").hidden = false;
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("error").hidden = true;
+  if ($("password").value !== $("again").value) {
+    fail("두 비밀번호가 다릅니다.");
+    return;
+  }
+  try {
+    await api("/api/invite/" + token, { password: $("password").value });
+    $("fields").hidden = true;
+    $("who").textContent = "비밀번호를 정했습니다. 이제 로그인할 수 있습니다.";
+    $("go").hidden = false;
+  } catch (error) {
+    fail(error.message);
+  }
+});
+
+(async () => {
+  try {
+    const invited = await api("/api/invite/" + token);
+    $("who").textContent = invited.name + " 님 (" + invited.email + ")";
+    $("fields").hidden = false;
+  } catch (error) {
+    $("who").textContent = "";
+    fail(error.message);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>재생·확인 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" id="back" href="/" aria-label="경기">‹</a>
+  <span class="title" id="title">재생·확인</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<div id="viewer">
+  <div id="left">
+    <div id="stage">
+      <video id="video" playsinline preload="metadata"></video>
+      <canvas id="canvas"></canvas>
+      <div class="novideo" id="novideo" hidden>서버에 영상이 없어 재생할 수
+        없습니다. 사람별 구간 목록은 볼 수 있습니다.</div>
+    </div>
+    <div class="ctl">
+      <button class="btn" id="play" aria-label="재생">▶</button>
+      <span id="now" class="meta">0:00</span>
+      <span class="grow"><input type="range" id="seek" min="0" max="1"
+        step="0.1" value="0" aria-label="재생 위치"></span>
+      <select id="speed" aria-label="재생 속도">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.5">1.5×</option>
+        <option value="2">2×</option>
+      </select>
+      <select id="quality" aria-label="화질" hidden>
+        <option value="auto">화질 자동</option>
+        <option value="orig">원본</option>
+        <option value="play">가볍게</option>
+      </select>
+    </div>
+  </div>
+  <div id="side">
+    <div id="chosen"></div>
+    <div class="chips" id="filters" style="margin-bottom:10px"></div>
+    <div id="people"></div>
+    <div class="hint">자동으로 붙인 번호는 틀릴 수 있습니다. "확정"은
+      사람이 직접 지정한 것만 붙습니다.</div>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// P7 재생·확인. 영상 위에 사람 박스를 그리고, 사람을 고르면 그 사람이
+// 나온 구간만 이어서 보여 준다. 박스는 1분 조각으로 나눠 받는다.
+const matchId = location.pathname.split("/")[2];
+const query = new URLSearchParams(location.search);
+const wantedAnalysis = query.get("analysis");
+const video = $("video");
+const canvas = $("canvas");
+const STATUS = {
+  CONFIRMED: "확정", CONFIRMED_CANDIDATE: "확정 후보", CANDIDATE: "후보",
+  REVIEW_NEEDED: "확인 필요", UNKNOWN: "미확인",
+};
+const TEAM_COLORS = ["#2f7de1", "#e0483e", "#8a5fd0", "#1d9a6c"];
+const MIN_SEG = 10;      // 이보다 짧은 구간은 앞뒤로 넓혀 보여 준다
+const UNKNOWN_PAGE = 100; // 미확인 인물을 한 번에 이만큼 펼친다
+
+const NOT_TEAM = ["other", "unknown"];
+
+let view = null;
+let usedTeams = [];       // 목록에 나온 팀: [키, 이름]
+let playTeams = [];       // 그중 경기하는 두 팀
+let people = new Map();   // 사람 번호 → 사람
+let owner = new Map();    // Track 번호 → 사람 번호
+let selected = null;      // 고른 사람 번호
+let follow = true;        // 고른 사람의 구간만 이어 보기
+let filter = "numbered";
+let unknownShown = 0;
+const chunks = new Map(); // 조각 번호 → [[Track 번호, 박스 목록], ...]
+const asked = new Set();
+const CHUNK_KEEP = 12;
+
+// ---- 박스 조각 ------------------------------------------------------
+
+function viewerBoxes(index, list) {
+  chunks.set(index, list);
+  if (chunks.size > CHUNK_KEEP) {
+    const here = chunkIndex(video.currentTime);
+    const far = [...chunks.keys()].sort((a, b) =>
+      Math.abs(b - here) - Math.abs(a - here))[0];
+    chunks.delete(far);
+    asked.delete(far);
+  }
+}
+
+function chunkIndex(t) {
+  return Math.max(0, Math.floor((t - view.range.start) / view.chunkSec));
+}
+
+function askChunk(index) {
+  if (index < 0 || asked.has(index)) return;
+  asked.add(index);
+  const script = document.createElement("script");
+  script.src = "/api/matches/" + matchId + "/boxes/" + index + ".js?analysis="
+    + view.analysisId;
+  // 사람이 없는 조각은 파일이 없다.
+  script.onerror = () => chunks.set(index, []);
+  script.onload = () => script.remove();
+  document.head.append(script);
+}
+
+function chunkAt(t) {
+  const index = chunkIndex(t);
+  askChunk(index);
+  askChunk(index + 1);
+  return chunks.get(index) || [];
+}
+
+// 박스 목록에서 시각 t의 박스. 앞뒤 박스 사이를 잇는다.
+function boxAt(boxes, t) {
+  let low = 0;
+  let high = boxes.length - 1;
+  if (!boxes.length || t < boxes[0][0] || t > boxes[high][0]) return null;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (boxes[mid][0] <= t) low = mid; else high = mid;
+  }
+  const a = boxes[low];
+  const b = boxes[high];
+  if (b[0] - a[0] > view.maxGap) return null;
+  const k = b[0] === a[0] ? 0 : (t - a[0]) / (b[0] - a[0]);
+  return [1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * k);
+}
+
+// ---- 그리기 ---------------------------------------------------------
+
+function teamColor(team) {
+  const index = playTeams.findIndex(([key]) => key === team);
+  return index < 0 ? "#9aa3b2" : TEAM_COLORS[index % TEAM_COLORS.length];
+}
+
+// 영상이 canvas 안에서 차지하는 자리(위아래나 양옆이 빌 수 있다).
+function videoRect() {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const scale = Math.min(w / view.video.width, h / view.video.height);
+  return {
+    scale, x: (w - view.video.width * scale) / 2,
+    y: (h - view.video.height * scale) / 2,
+  };
+}
+
+let shownNow = [];  // 지금 그린 박스: [사람 번호, x, y, w, h] (화면 좌표)
+
+function draw() {
+  requestAnimationFrame(draw);
+  if (!view) return;
+  const ratio = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const t = video.currentTime;
+  const rect = videoRect();
+  shownNow = [];
+  ctx.font = "600 12px sans-serif";
+  for (const [trackId, boxes] of chunkAt(t)) {
+    const box = boxAt(boxes, t);
+    const person = people.get(owner.get(trackId));
+    if (!box || !person || person.on !== "on_ice") continue;
+    const x = rect.x + (box[0] + view.offset.x) * rect.scale;
+    const y = rect.y + (box[1] + view.offset.y) * rect.scale;
+    const bw = (box[2] - box[0]) * rect.scale;
+    const bh = (box[3] - box[1]) * rect.scale;
+    const chosen = person.id === selected;
+    if (selected !== null && !chosen) ctx.globalAlpha = 0.35;
+    ctx.lineWidth = chosen ? 3 : 1.5;
+    ctx.strokeStyle = chosen ? "#ffd21f" : teamColor(person.team);
+    ctx.strokeRect(x, y, bw, bh);
+    if (person.number !== null || chosen) {
+      const text = person.short;
+      const tw = ctx.measureText(text).width + 8;
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(x, y - 16, tw, 16);
+      ctx.fillStyle = chosen ? "#000" : "#fff";
+      ctx.fillText(text, x + 4, y - 4);
+    }
+    ctx.globalAlpha = 1;
+    shownNow.push([person.id, x, y, bw, bh]);
+  }
+  tick(t);
+}
+
+// ---- 재생 -----------------------------------------------------------
+
+// 고른 사람을 이어 볼 구간. 짧은 구간은 넓히고 겹치면 합친다.
+function windows(person) {
+  const out = [];
+  for (const [start, end] of person.segs) {
+    let s = start;
+    let e = end;
+    if (e - s < MIN_SEG) {
+      const pad = (MIN_SEG - (e - s)) / 2;
+      s = Math.max(view.range.start, s - pad);
+      e = Math.min(view.range.end, e + pad);
+    }
+    const last = out[out.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else out.push([s, e]);
+  }
+  return out;
+}
+
+let lastShownSec = -1;
+
+function tick(t) {
+  const sec = Math.floor(t);
+  if (sec !== lastShownSec) {
+    lastShownSec = sec;
+    $("now").textContent = clock(t) + " / " + clock(view.range.end);
+    if (document.activeElement !== $("seek")) $("seek").value = t;
+    markNow(t);
+  }
+  if (video.paused || selected === null || !follow) return;
+  const wins = windows(people.get(selected));
+  if (wins.some(([s, e]) => t >= s && t < e)) return;
+  const next = wins.find(([s]) => s > t);
+  if (next) video.currentTime = next[0];
+  else video.pause();
+}
+
+function jump(sec) {
+  video.currentTime = Math.max(view.range.start,
+    Math.min(view.range.end, sec));
+}
+
+function step(direction) {
+  if (selected === null) return;
+  const wins = windows(people.get(selected));
+  const t = video.currentTime;
+  const next = direction > 0 ? wins.find(([s]) => s > t + 0.5)
+    : [...wins].reverse().find(([s]) => s < t - 2);
+  if (next) jump(next[0]);
+}
+
+$("play").addEventListener("click", () => {
+  if (video.paused) video.play(); else video.pause();
+});
+video.addEventListener("play", () => { $("play").textContent = "❚❚"; });
+video.addEventListener("pause", () => { $("play").textContent = "▶"; });
+$("seek").addEventListener("input", () => jump(Number($("seek").value)));
+$("speed").addEventListener("change", () => {
+  video.playbackRate = Number($("speed").value);
+});
+canvas.addEventListener("click", (event) => {
+  const area = canvas.getBoundingClientRect();
+  const x = event.clientX - area.left;
+  const y = event.clientY - area.top;
+  // 겹치면 작은 박스(앞사람)를 고른다.
+  const hit = shownNow.filter(([, bx, by, bw, bh]) =>
+    x >= bx && x <= bx + bw && y >= by - 16 && y <= by + bh)
+    .sort((a, b) => a[3] * a[4] - b[3] * b[4])[0];
+  if (hit) choose(hit[0], false);
+  else if (video.paused) video.play();
+  else video.pause();
+});
+
+// ---- 사람 목록 ------------------------------------------------------
+
+function total(person) {
+  return person.segs.reduce((sum, [s, e]) => sum + (e - s), 0);
+}
+
+function teamName(team) {
+  const found = view.teams.find(([key]) => key === team);
+  return found ? found[1] : "팀 미상";
+}
+
+function badge(person) {
+  const status = person.status || "UNKNOWN";
+  return el("span", { class: "bdg " + status }, STATUS[status] || status);
+}
+
+function personRow(person) {
+  return el("div", {
+    class: "person" + (person.id === selected ? " on" : ""),
+    "data-id": person.id, onclick: () => choose(person.id, true),
+  },
+    el("span", { class: "dot",
+      style: "background:" + teamColor(person.team) }),
+    el("span", { class: "grow" }, person.label,
+      el("small", {}, "구간 " + person.segs.length + "개 · "
+        + span(total(person)))),
+    badge(person));
+}
+
+function renderPeople() {
+  const onIce = [...people.values()].filter((p) => p.grouped);
+  const numbered = onIce.filter((p) => p.number !== null);
+  const kinds = [["numbered", "번호 있는 사람", () => true]];
+  for (const [key, name] of usedTeams) {
+    kinds.push(["team:" + key, name, (p) => p.team === key]);
+  }
+  // 번호 붙은 사람이 없는 묶음은 고르는 단추를 내지 않는다.
+  const chips = kinds.filter(([key, , test]) =>
+    key === "numbered" || numbered.some(test));
+  fill($("filters"), ...chips.map(([key, name, test]) =>
+    el("span", {
+      class: "chip" + (filter === key ? " on" : ""),
+      onclick: () => { filter = key; unknownShown = 0; renderPeople(); },
+    }, name + " " + numbered.filter(test).length)));
+  const test = kinds.find(([key]) => key === filter)[2];
+  const order = (a, b) => (a.team || "~").localeCompare(b.team || "~")
+    || a.number - b.number;
+  const rows = numbered.filter(test).sort(order).map(personRow);
+  const unknown = onIce.filter((p) => p.number === null).filter(test)
+    .sort((a, b) => total(b) - total(a));
+  if (!rows.length) {
+    rows.push(el("div", { class: "fold" }, "번호가 붙은 사람이 없습니다."));
+  }
+  if (unknown.length) {
+    const shown = unknown.slice(0, unknownShown);
+    const left = unknown.length - shown.length;
+    rows.push(el("div", { class: "fold", id: "fold", onclick: () => {
+      unknownShown = unknownShown ? 0 : UNKNOWN_PAGE;
+      renderPeople();
+    } }, (unknownShown ? "▾ " : "▸ ") + "번호를 못 읽은 사람 "
+      + unknown.length + "명" + (unknownShown ? " 접기" : " 펼치기")));
+    rows.push(...shown.map(personRow));
+    if (shown.length && left > 0) {
+      rows.push(el("div", { class: "fold", onclick: () => {
+        unknownShown += UNKNOWN_PAGE;
+        renderPeople();
+      } }, "더 보기 (" + left + "명 남음, 오래 나온 순)"));
+    }
+  }
+  fill($("people"), ...rows);
+}
+
+// 지금 화면에 나오는 사람과 재생 중인 구간에 표시한다.
+function markNow(t) {
+  const visible = new Set(shownNow.map(([id]) => id));
+  for (const row of $("people").querySelectorAll(".person")) {
+    row.classList.toggle("now", visible.has(Number(row.dataset.id)));
+  }
+  for (const row of $("chosen").querySelectorAll(".segline")) {
+    row.classList.toggle("now",
+      t >= Number(row.dataset.s) && t < Number(row.dataset.e));
+  }
+}
+
+// ---- 고른 사람 ------------------------------------------------------
+
+function choose(id, seek) {
+  selected = selected === id && seek ? null : id;
+  const person = selected === null ? null : people.get(selected);
+  if (person && person.number === null && !unknownShown) {
+    unknownShown = UNKNOWN_PAGE;
+  }
+  renderPeople();
+  renderChosen();
+  if (person && seek) {
+    const wins = windows(person);
+    const t = video.currentTime;
+    if (!wins.some(([s, e]) => t >= s && t < e)) {
+      jump((wins.find(([s]) => s > t) || wins[0])[0]);
+    }
+  }
+}
+
+function editForm(person) {
+  const error = el("div", { class: "msg bad", hidden: "" });
+  const team = el("select", { class: "input", id: "edit-team" },
+    playTeams.map(([key, name]) => el("option", {
+      value: key, selected: person.team === key ? "" : null,
+    }, name)));
+  const number = el("input", {
+    class: "input", id: "edit-number", type: "number", min: "0", max: "99",
+    inputmode: "numeric", placeholder: "번호",
+    value: person.number === null ? "" : person.number,
+  });
+  const send = async (body) => {
+    error.hidden = true;
+    try {
+      const done = await api("/api/matches/" + matchId + "/edit", {
+        analysis: view.analysisId, tracks: person.tracks, ...body,
+      });
+      await load();
+      selected = done.person;
+      const now = people.get(selected);
+      if (now && now.number === null) unknownShown = UNKNOWN_PAGE;
+      renderPeople();
+      renderChosen();
+    } catch (e) {
+      error.textContent = e.message;
+      error.hidden = false;
+    }
+  };
+  return el("div", {},
+    el("label", {}, "팀과 번호를 직접 지정 (지정하면 \"확정\"이 됩니다)"),
+    el("div", { class: "two" }, team, number,
+      el("button", { class: "btn main", id: "edit-save", onclick: () => {
+        if (number.value === "") {
+          error.textContent = "번호를 적어 주세요.";
+          error.hidden = false;
+          return;
+        }
+        send({ team: team.value, number: Number(number.value) });
+      } }, "지정")),
+    person.manual && el("button", { class: "btn wide", id: "edit-clear",
+      onclick: () => send({ clear: true }) }, "지정 해제 (자동 결과로 되돌리기)"),
+    error,
+    el("div", { class: "hint" },
+      "같은 팀·번호로 지정한 사람은 한 사람으로 합쳐집니다."));
+}
+
+function renderChosen() {
+  const box = $("chosen");
+  if (selected === null || !people.has(selected)) {
+    selected = null;
+    fill(box, el("div", { class: "msg info" },
+      "사람을 고르면 그 사람이 나온 구간만 이어서 봅니다. 영상 위의"
+      + " 박스를 눌러도 됩니다."));
+    return;
+  }
+  const person = people.get(selected);
+  const wins = windows(person);
+  const canEdit = view.grouped && person.grouped
+    && (view.perm === "owner" || view.perm === "edit");
+  fill(box, el("div", { class: "card" },
+    el("h2", {}, person.label, el("span", {}, badge(person))),
+    el("div", { class: "meta" }, teamName(person.team) + " · 구간 "
+      + wins.length + "개 · 나온 시간 " + span(total(person))),
+    el("div", { class: "two", style: "margin-top:8px" },
+      el("button", { class: "btn", onclick: () => step(-1) }, "‹ 이전 구간"),
+      el("button", { class: "btn", onclick: () => step(1) }, "다음 구간 ›")),
+    el("label", { class: "keep" },
+      el("input", { type: "checkbox", checked: follow ? "" : null,
+        onchange: (event) => { follow = event.target.checked; } }),
+      "이 사람이 나온 구간만 이어 보기"),
+    el("div", { style: "max-height:220px;overflow:auto;margin-top:8px" },
+      wins.map(([s, e]) => el("div", {
+        class: "segline", "data-s": s, "data-e": e,
+        onclick: () => { jump(s); video.play(); },
+      }, el("span", { class: "grow" }, clock(s) + " ~ " + clock(e)),
+        el("span", { class: "meta" }, span(e - s))))),
+    canEdit ? editForm(person) : (view.perm === "view" && el("div",
+      { class: "hint" }, "보기 권한이라 팀·번호를 고칠 수 없습니다.")),
+    el("button", { class: "btn wide", onclick: () => choose(selected, true) },
+      "고르기 풀기")));
+  markNow(video.currentTime);
+}
+
+// ---- 화질 -----------------------------------------------------------
+
+// 영상 주소를 바꾼다. 보던 자리와 재생 상태를 지킨다.
+function swapVideo(quality) {
+  const at = video.currentTime;
+  const playing = !video.paused;
+  video.src = videoSrc(matchId, quality);
+  video.addEventListener("loadedmetadata", () => {
+    video.currentTime = at;
+    if (playing) video.play();
+  }, { once: true });
+}
+
+// 재생용 사본이 있을 때만 화질을 고르게 한다.
+function setupQuality() {
+  if (view.playback !== "done") return;
+  const pick = $("quality");
+  pick.hidden = false;
+  pick.value = videoQuality();
+  pick.addEventListener("change", () => {
+    try {
+      localStorage.setItem("quality", pick.value);
+    } catch (error) { /* 기억하지 못해도 이번에는 바꾼다. */ }
+    swapVideo(pick.value);
+  });
+  // 원본을 이 브라우저가 열지 못하면 재생용 사본으로 한 번 바꾼다.
+  video.addEventListener("error", () => {
+    if (!video.src.includes("q=play")) swapVideo("play");
+  }, { once: true });
+}
+
+// ---- 불러오기 -------------------------------------------------------
+
+async function load() {
+  view = await api("/api/matches/" + matchId + "/view"
+    + (wantedAnalysis ? "?analysis=" + wantedAnalysis : ""));
+  owner = new Map(view.tracks.map((t) => [t.id, t.p]));
+  people = new Map(view.people.map((p) => [p.id, p]));
+  // 사람으로 묶인 것만 목록에 올린다(빙판 밖·너무 짧은 Track 제외).
+  const used = new Set();
+  for (const p of view.people) {
+    p.grouped = view.grouped ? p.status !== null : p.on === "on_ice";
+    if (p.grouped) used.add(p.team);
+  }
+  // 이 분석에 실제로 나온 팀만 고르게 한다. "그 외"와 "팀 미상"은
+  // 지정할 수 있는 팀이 아니다.
+  usedTeams = view.teams.filter(([key]) => used.has(key));
+  playTeams = usedTeams.filter(([key]) => !NOT_TEAM.includes(key));
+  if (!playTeams.length) {
+    playTeams = view.teams.filter(([key]) => !NOT_TEAM.includes(key));
+  }
+}
+
+(async () => {
+  await setupTop();
+  try {
+    await load();
+  } catch (error) {
+    fill($("chosen"), el("div", { class: "msg bad" },
+      error.message));
+    return;
+  }
+  document.title = view.title + " · SEOHYEON Analyzer";
+  $("title").textContent = view.title;
+  $("back").href = "/matches/" + matchId;
+  $("seek").min = view.range.start;
+  $("seek").max = view.range.end;
+  if (view.hasVideo) {
+    video.src = videoSrc(matchId);
+    video.addEventListener("loadedmetadata", () => jump(view.range.start),
+      { once: true });
+    setupQuality();
+  } else {
+    $("novideo").hidden = false;
+  }
+  renderPeople();
+  renderChosen();
+  // 선수 요약에서 왔으면 그 선수를 골라 둔다.
+  if (query.get("number") !== null) {
+    const found = view.people.find((p) => p.grouped
+      && String(p.team) === query.get("team")
+      && p.number === Number(query.get("number")));
+    if (found) {
+      video.addEventListener("loadedmetadata",
+        () => setTimeout(() => choose(found.id, true), 0), { once: true });
+      if (!view.hasVideo) choose(found.id, false);
+    }
+  } else {
+    // 내 설정에 등록한 "내 선수"가 이 경기에 나오면 골라 둔다.
+    const names = new Map(view.teams);
+    const mine = view.people.find((p) => p.grouped && ME.players.some(
+      (m) => m.number === p.number && m.team === names.get(p.team)));
+    if (mine) {
+      video.addEventListener("loadedmetadata",
+        () => setTimeout(() => choose(mine.id, true), 0), { once: true });
+    }
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

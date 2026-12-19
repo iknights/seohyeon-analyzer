@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>경기 목록 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><span class="title">SEOHYEON Analyzer</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<main>
+  <div class="tools">
+    <input class="input" id="search" placeholder="경기·팀·대회 이름으로 찾기">
+    <a class="btn main" href="/matches/new">+ 새 경기</a>
+  </div>
+  <div class="chips" id="filters" style="margin-bottom:10px"></div>
+  <div id="uploading"></div>
+  <div id="list"></div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+// P2 경기 목록. 카드 하나가 경기 하나다.
+let matches = [];
+let filter = "all";
+let working = new Map();  // 경기 ID → 끝나지 않은 분석 중 맨 앞의 것
+
+function describe(m) {
+  const parts = [];
+  if (m.match_date) parts.push(m.match_date.slice(5).replace("-", "."));
+  if (m.competition) parts.push(m.competition);
+  if (m.analysis) {
+    parts.push(clock(m.analysis.start_sec) + "~" + clock(m.analysis.end_sec)
+      + " 분석");
+  }
+  parts.push(m.mine ? "내가 올림" : m.owner_name + " 님이 공유");
+  if (!m.video.exists) parts.push("영상 지워짐");
+  else if (m.video.delete_at) {
+    parts.push("영상 " + dayOf(m.video.delete_at) + "에 지워짐");
+  } else if (m.video.after_review) parts.push("영상은 확인 뒤 지움");
+  return parts.join(" · ");
+}
+
+function card(m) {
+  const done = m.analysis !== null;
+  const job = working.get(m.id);
+  const canStart = m.perm === "owner" && m.video.exists;
+  // 주 단추는 상태에 따라 바뀐다: 분석 중 → 진행, 완료 → 열기,
+  // 분석 전 → 구간 선택.
+  const buttons = [
+    job && el("a", { class: "btn" + (done ? "" : " main"), href: "/jobs" },
+      "진행"),
+    done && el("a", { class: "btn main",
+      href: "/matches/" + m.id + "/view" }, "열기"),
+    !done && !job && canStart && el("a", { class: "btn main",
+      href: "/matches/" + m.id + "/analyze" }, "구간 선택"),
+    el("a", { class: "btn", href: "/matches/" + m.id }, "경기 정보"),
+  ];
+  const state = job ? [job.status, job.status === "running"
+    ? "분석 중 " + job.percent + "%" : "대기"]
+    : done ? ["done", "완료"] : ["new", "분석 전"];
+  return el("div", { class: "card match" },
+    el("div", { class: "head" }, el("b", {}, m.title),
+      el("span", { class: "st " + state[0] }, state[1])),
+    el("div", { class: "meta" }, describe(m)),
+    job && job.status === "running" && jobBar(job),
+    el("div", { class: "act" }, buttons));
+}
+
+function render() {
+  const word = $("search").value.trim().toLowerCase();
+  const kinds = {
+    all: () => true, mine: (m) => m.mine, shared: (m) => !m.mine,
+  };
+  const names = { all: "전체", mine: "내가 올린", shared: "공유받은" };
+  fill($("filters"), ...Object.keys(kinds).map((key) =>
+    el("span", {
+      class: "chip" + (filter === key ? " on" : ""),
+      onclick: () => { filter = key; render(); },
+    }, names[key] + " " + matches.filter(kinds[key]).length)));
+  const shown = matches.filter(kinds[filter]).filter((m) =>
+    !word || [m.title, m.competition || ""].join(" ").toLowerCase()
+      .includes(word));
+  if (!matches.length) {
+    fill($("list"), el("div", { class: "empty" },
+      el("b", {}, "아직 경기가 없습니다"),
+      "코치가 경기를 공유해 주면 여기에 나타납니다."));
+  } else if (!shown.length) {
+    fill($("list"), el("div", { class: "empty" },
+      "찾는 경기가 없습니다."));
+  } else {
+    fill($("list"), ...shown.map(card));
+  }
+}
+
+$("search").addEventListener("input", render);
+(async () => {
+  await setupTop();
+  matches = (await api("/api/matches")).matches;
+  render();
+  // 올리다 만 영상이 있으면 알려 준다.
+  const pending = (await api("/api/uploads")).uploads;
+  fill($("uploading"), ...pending.map((u) =>
+    el("div", { class: "card match" },
+      el("div", { class: "head" }, el("b", {}, u.info.title || u.name),
+        el("span", { class: "st queued" }, "올리는 중 "
+          + Math.floor(100 * u.received / u.size) + "%")),
+      el("div", { class: "meta" }, u.name
+        + " · 같은 파일을 다시 고르면 이어서 올라갑니다"),
+      el("div", { class: "act" }, el("a", { class: "btn main",
+        href: "/matches/new" }, "이어 올리기")))));
+  let activeBefore = null;
+  watchJobs(async (data) => {
+    const active = activeJobs(data);
+    working = new Map();
+    for (const job of active) {
+      const old = working.get(job.match_id);
+      if (!old || job.status === "running") working.set(job.match_id, job);
+    }
+    // 분석이 끝났으면 목록을 다시 받는다.
+    if (activeBefore !== null && active.length < activeBefore) {
+      matches = (await api("/api/matches")).matches;
+    }
+    activeBefore = active.length;
+    render();
+  });
+})();
+</script>
+</body>
+</html>

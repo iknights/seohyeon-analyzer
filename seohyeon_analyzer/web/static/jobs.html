@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>분석 진행 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top"><a class="back" href="/" aria-label="경기 목록">‹</a>
+  <span class="title">분석 진행</span>
+  <button class="avatar" id="avatar" aria-label="계정"></button></div>
+<main>
+  <div class="msg info">화면을 닫아도 분석은 서버에서 계속됩니다. 서버는
+    한 번에 한 분석만 돌리고 나머지는 차례를 기다립니다.</div>
+  <div class="msg bad" id="error" hidden></div>
+  <div id="list"></div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+// P6 진행 상황. 끝나지 않은 분석을 위에, 최근에 끝난 것을 아래에 둔다.
+async function act(job, action) {
+  $("error").hidden = true;
+  try {
+    await api("/api/jobs/" + job.id + "/" + action, {});
+  } catch (error) {
+    $("error").textContent = error.message;
+    $("error").hidden = false;
+  }
+}
+
+function card(job) {
+  const active = job.status === "queued" || job.status === "running";
+  return el("div", { class: "card job", "data-id": job.id },
+    el("div", { class: "head" }, el("b", {}, job.title),
+      el("span", { class: "st " + job.status }, JOB_STATUS[job.status])),
+    el("div", { class: "meta" }, clock(job.start_sec) + " ~ "
+      + clock(job.end_sec) + " · " + (job.user_name || "") + " 님이 시작"),
+    active && jobBar(job),
+    el("div", { class: job.status === "failed" ? "msg bad" : "meta" },
+      job.status === "running" && job.total
+        ? jobLine(job) + " (" + job.total + "조각 중 " + job.done + "조각 끝)"
+        : jobLine(job)),
+    el("div", { class: "act" },
+      job.status === "done" && el("a", { class: "btn main",
+        href: "/matches/" + job.match_id + "/view?analysis=" + job.id },
+        "열기"),
+      el("a", { class: "btn", href: "/matches/" + job.match_id },
+        "경기 정보"),
+      job.can_manage && active && el("button", { class: "btn",
+        onclick: () => act(job, "cancel") }, "취소"),
+      job.can_manage && (job.status === "failed"
+        || job.status === "canceled") && el("button", { class: "btn",
+        onclick: () => act(job, "retry") }, "다시 시도")));
+}
+
+(async () => {
+  await setupTop();
+  watchJobs((data) => {
+    const order = { running: 0, queued: 1, failed: 2, canceled: 3, done: 4 };
+    const jobs = [...data.jobs].sort((a, b) =>
+      order[a.status] - order[b.status]
+      || (a.status === "queued" ? a.id - b.id : b.id - a.id));
+    fill($("list"), ...(jobs.length ? jobs.map(card)
+      : [el("div", { class: "empty" }, el("b", {}, "진행 중인 분석이 없습니다"),
+        "경기 정보에서 \"새 분석\"으로 구간을 골라 시작합니다.")]));
+  });
+})();
+</script>
+</body>
+</html>

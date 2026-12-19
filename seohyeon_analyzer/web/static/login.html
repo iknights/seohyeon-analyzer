@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 · SEOHYEON Analyzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="login">
+  <form class="card" id="form">
+    <div class="brand"><b>SEOHYEON Analyzer</b>
+      <span>아이스하키 경기 영상 분석</span></div>
+    <label for="email">메일 주소</label>
+    <input class="input" id="email" type="email" autocomplete="username"
+      placeholder="name@example.com" required>
+    <label for="password">비밀번호</label>
+    <input class="input" id="password" type="password"
+      autocomplete="current-password" placeholder="비밀번호" required>
+    <div class="msg bad" id="error" hidden></div>
+    <button class="btn main wide" id="submit">로그인</button>
+    <label class="keep"><input type="checkbox" id="keep" checked>
+      이 기기에서 로그인 유지</label>
+  </form>
+  <div class="under">계정이 없거나 비밀번호를 잊었으면 팀 코치나
+    관리자에게 요청하세요.</div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("error").hidden = true;
+  $("submit").disabled = true;
+  try {
+    await api("/api/login", {
+      email: $("email").value, password: $("password").value,
+      keep: $("keep").checked,
+    });
+    location.href = "/";
+  } catch (error) {
+    $("error").textContent = error.message;
+    $("error").hidden = false;
+    $("password").classList.add("err");
+    $("submit").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
