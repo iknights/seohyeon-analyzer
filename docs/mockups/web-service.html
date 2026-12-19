@@ -1,0 +1,2456 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹서비스 화면 목업</title>
+<style>
+  /* 화면 검토용 목업. 동작하지 않는 그림이다.
+     화면 구성 문서: docs/plans/2026-12-19-web-service-screens.md */
+  :root {
+    --bg: #f3f5f8; --card: #fff; --line: #d9dee6; --text: #1c2430;
+    --sub: #647084; --main: #1f5fd0; --main-soft: #e8f0fd;
+    --bad: #c62f2f; --bad-soft: #fdecec; --ok: #1d7f4e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #e6e9ee; color: var(--text);
+    font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic",
+      sans-serif;
+  }
+  #tabs {
+    position: sticky; top: 0; z-index: 5; display: flex; gap: 4px;
+    flex-wrap: wrap; padding: 8px 16px; background: #1c2430;
+  }
+  #tabs button {
+    border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer;
+    background: #2e3a4d; color: #c9d2e0; font: inherit;
+  }
+  #tabs button.on { background: #fff; color: #1c2430; font-weight: 600; }
+  #tabs button:disabled { opacity: .45; cursor: default; }
+  #tabs .note { margin-left: auto; color: #8b97a9; align-self: center; }
+  .page { display: none; padding: 20px 16px 48px; }
+  .page.on { display: block; }
+  .page > h1 { font-size: 18px; margin: 0 0 4px; }
+  .page > p.lead { margin: 0 0 16px; color: var(--sub); }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .shot { flex: 1 1 300px; max-width: 380px; }
+  .shot > .cap { font-weight: 600; margin-bottom: 6px; }
+  .shot > .cap span { font-weight: 400; color: var(--sub); }
+  .screen {
+    background: var(--bg); border: 1px solid #b9c1cd; border-radius: 10px;
+    min-height: 470px; padding: 28px 22px; display: flex;
+    flex-direction: column; justify-content: center;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 22px 20px;
+  }
+  .brand { text-align: center; margin-bottom: 18px; }
+  .brand b { font-size: 19px; display: block; }
+  .brand span { color: var(--sub); font-size: 13px; }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 4px; }
+  .input {
+    border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px;
+    background: #fff; min-height: 38px;
+  }
+  .input.ph { color: #a3acba; }
+  .input.err { border-color: var(--bad); }
+  .btn {
+    margin-top: 16px; border-radius: 7px; padding: 10px; text-align: center;
+    background: var(--main); color: #fff; font-weight: 600;
+  }
+  .link { color: var(--main); font-size: 13px; }
+  .foot { margin-top: 14px; display: flex; justify-content: space-between; }
+  .msg { border-radius: 7px; padding: 9px 10px; font-size: 13px; margin-top: 12px; }
+  .msg.bad { background: var(--bad-soft); color: var(--bad); }
+  .msg.info { background: var(--main-soft); color: #234a94; }
+  .hint { font-size: 12px; color: var(--sub); margin-top: 4px; }
+  .under { text-align: center; color: var(--sub); font-size: 12px; margin-top: 14px; }
+  .notes {
+    margin-top: 20px; background: #fffbe9; border: 1px solid #ecdfa6;
+    border-radius: 10px; padding: 14px 18px; max-width: 1180px;
+  }
+  .notes h2 { font-size: 14px; margin: 0 0 6px; }
+  .notes h2 + ul { margin-top: 0; }
+  .notes ul { margin: 0 0 10px; padding-left: 20px; }
+  .notes li { margin: 2px 0; }
+  .q { color: #8a5a00; font-weight: 600; }
+  .done { color: var(--ok); font-weight: 600; }
+
+  /* 보기 전환: 휴대폰 / PC / 둘 다 */
+  #view { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  #view span { color: #8b97a9; margin-right: 4px; }
+  #tabs .note { flex-basis: 100%; margin: 0; text-align: right; font-size: 12px; }
+  body[data-view="phone"] .desk, body[data-view="desk"] .phone-only {
+    display: none;
+  }
+  h3.dev {
+    font-size: 13px; margin: 18px 0 8px; color: #33415c;
+    border-left: 4px solid var(--main); padding-left: 8px;
+  }
+  .row + h3.dev { margin-top: 26px; }
+  .browser {
+    display: flex; gap: 6px; align-items: center; padding: 7px 10px;
+    background: #dfe3ea; border-bottom: 1px solid #c5ccd7; font-size: 12px;
+    color: var(--sub);
+  }
+  .browser i { width: 9px; height: 9px; border-radius: 50%; background: #b4bcc9; }
+  .browser span {
+    flex: 1; background: #fff; border-radius: 5px; padding: 2px 10px;
+    margin-left: 6px;
+  }
+  .center { padding: 46px 0 56px; display: flex; flex-direction: column;
+    align-items: center; }
+  .center .card { width: 380px; }
+  .menu {
+    position: absolute; right: 12px; width: 270px; background: #fff;
+    border: 1px solid var(--line); border-radius: 8px; padding: 4px 0;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: 13px;
+  }
+  .menu div { padding: 7px 14px; }
+  .menu div.bad { color: var(--bad); }
+  .menu div small { color: var(--sub); margin-left: 6px; }
+  .menu hr { border: 0; border-top: 1px solid #eef0f4; margin: 4px 0; }
+
+  /* P3 새 경기 */
+  .body { padding: 12px; }
+  .steps { display: flex; gap: 6px; padding: 10px 12px 0; font-size: 12px; }
+  .steps span {
+    flex: 1; text-align: center; padding: 4px 0; border-radius: 4px;
+    background: #e4e8ee; color: var(--sub);
+  }
+  .steps span.on { background: var(--main); color: #fff; font-weight: 600; }
+  .steps span.ok { background: #cfe6d9; color: var(--ok); }
+  .drop {
+    border: 2px dashed #b4bfd0; border-radius: 10px; background: #fff;
+    text-align: center; padding: 26px 14px; color: var(--sub);
+  }
+  .drop b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+  .drop .btn { margin: 14px auto 0; max-width: 200px; }
+  .file {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .file .name { font-weight: 600; word-break: break-all; }
+  .file .bar { display: block; margin: 8px 0 4px; height: 8px; }
+  .file .info { display: flex; justify-content: space-between;
+    font-size: 12px; color: var(--sub); }
+  .file.stop { border-color: var(--bad); }
+  .file.stop .bar i { background: #c9a3a3; }
+  .check { display: flex; gap: 8px; margin-top: 12px; font-size: 13px; }
+  .check i { font-style: normal; color: var(--main); }
+  .two { display: flex; gap: 8px; }
+  .two > div { flex: 1; }
+  .sel::after { content: "▾"; float: right; color: var(--sub); }
+  .body .btn.off { background: #b9c3d6; }
+  .body .btn.line { background: #fff; color: var(--main);
+    border: 1px solid var(--main); }
+  .cols { display: flex; gap: 20px; padding: 16px 20px 22px; }
+  .cols > div { flex: 1; }
+  .cols h4 { margin: 0 0 8px; font-size: 14px; }
+  .okbox { text-align: center; padding: 40px 16px 10px; }
+  .okbox b { display: block; font-size: 16px; margin-bottom: 6px; }
+  .okbox .mark {
+    width: 52px; height: 52px; line-height: 52px; border-radius: 50%;
+    background: #e3f4ea; color: var(--ok); font-size: 26px;
+    margin: 0 auto 12px;
+  }
+
+  /* P4 이후 */
+  .mhead { padding: 12px; background: #fff; border-bottom: 1px solid var(--line); }
+  .mhead b { font-size: 16px; display: block; }
+  .mhead .meta { color: var(--sub); font-size: 12px; }
+  .mhead .act { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .seg { display: flex; background: #fff; border-bottom: 1px solid var(--line); }
+  .seg span { flex: 1; text-align: center; padding: 9px 0; font-size: 13px;
+    color: var(--sub); border-bottom: 2px solid transparent; }
+  .seg span.on { color: var(--main); border-color: var(--main); font-weight: 600; }
+  .sec { background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 10px; }
+  .sec h4 { margin: 0 0 6px; font-size: 13px; display: flex; }
+  .sec h4 span { margin-left: auto; font-weight: 400; color: var(--main); }
+  .line { display: flex; gap: 8px; align-items: center; padding: 7px 0;
+    border-top: 1px solid #eef0f4; font-size: 13px; }
+  .sec h4 + .line, .line.first { border-top: 0; }
+  .line .grow { flex: 1; min-width: 0; }
+  .line small { color: var(--sub); display: block; }
+  .sw { width: 22px; height: 22px; border-radius: 5px; border: 1px solid #aab3c2;
+    display: inline-block; vertical-align: middle; flex: none; }
+  .num { width: 30px; height: 24px; border-radius: 5px; background: #eef0f4;
+    text-align: center; line-height: 24px; font-weight: 600; font-size: 12px;
+    flex: none; }
+  .tagg { font-size: 11px; border-radius: 4px; padding: 0 5px;
+    background: #fff3d6; color: #8a5a00; white-space: nowrap; }
+  .perm { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px;
+    font-size: 12px; white-space: nowrap; }
+  .area { border: 1px solid var(--line); border-radius: 7px; background: #fff;
+    padding: 8px 10px; min-height: 92px; font-family: ui-monospace, monospace;
+    font-size: 12px; color: #33415c; white-space: pre-line; }
+  .frame { background: #cfd8e3; height: 150px; position: relative;
+    overflow: hidden; }
+  .frame.r { border-radius: 8px; }
+  .frame::before { content: "영상 화면"; position: absolute; left: 10px;
+    top: 8px; font-size: 11px; color: #5d6b80; }
+  .frame i { position: absolute; width: 18px; height: 42px; border-radius: 4px; }
+  .frame i.bx { background: none; border: 2px solid #19b36b; }
+  .frame i.bx.sel { border: 3px solid #ffb020; background: rgba(255, 176, 32, .18); }
+  .frame i.bx em { position: absolute; left: -2px; top: -15px; font-size: 10px;
+    font-style: normal; background: rgba(0, 0, 0, .6); color: #fff;
+    padding: 0 3px; white-space: nowrap; }
+  .frame .pick { position: absolute; width: 26px; height: 26px;
+    border: 2px solid #fff; border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--main); }
+  .grid2 { display: flex; gap: 16px; padding: 14px 16px 18px; }
+  .grid2 > div { flex: 1; min-width: 0; }
+  .grid2 > div.w2 { flex: 2; }
+  .modalwrap { position: relative; }
+  .modal { position: absolute; left: 50%; top: 70px; transform: translateX(-50%);
+    width: 440px; background: #fff; border-radius: 12px; padding: 16px 18px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+  .modal h4 { margin: 0 0 10px; font-size: 15px; }
+  .tl { position: relative; height: 22px; border-radius: 4px; background: #dfe4ec;
+    margin: 8px 0 4px; }
+  .tl i { position: absolute; top: 0; bottom: 0; background: var(--main);
+    opacity: .75; border-radius: 3px; }
+  .tl i.old { background: #7fbf9b; }
+  .tl u { position: absolute; top: -3px; bottom: -3px; width: 3px;
+    background: #111; border-radius: 2px; }
+  .ctl { display: flex; gap: 6px; align-items: center; padding: 8px 12px;
+    background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .ctl .grow { flex: 1; }
+  .tiles { display: flex; gap: 8px; }
+  .tile { flex: 1; background: #fff; border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px; }
+  .tile b { display: block; font-size: 20px; }
+  .tile span { color: var(--sub); font-size: 12px; }
+  .pcs { display: flex; gap: 3px; margin: 6px 0 2px; }
+  .pcs i { flex: 1; height: 8px; border-radius: 2px; background: #dfe4ec; }
+  .pcs i.d { background: var(--ok); }
+  .pcs i.r { background: var(--main); }
+  .land { background: #111; border-radius: 16px; padding: 6px; }
+  .land .frame { height: 190px; border-radius: 10px; }
+  .ovl { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex;
+    gap: 6px; align-items: center; color: #fff; font-size: 12px; }
+  .ovl span { background: rgba(0, 0, 0, .6); border-radius: 5px; padding: 3px 8px; }
+  .ovl .grow { flex: 1; background: none; }
+  .assume { color: #8a5a00; font-weight: 600; }
+  .btn.line { display: block; padding: 10px; font-size: 14px;
+    border: 1px solid var(--main); background: #fff; color: var(--main); }
+  .ovl span { white-space: nowrap; font-size: 11px; padding: 3px 6px; }
+  .copy { display: flex; gap: 6px; align-items: center; background: #f3f5f8;
+    border: 1px dashed #b4bfd0; border-radius: 7px; padding: 8px 10px;
+    font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  .use { height: 8px; border-radius: 4px; background: #dfe4ec; margin: 6px 0 2px; }
+  .use i { display: block; height: 100%; border-radius: 4px; background: var(--main); }
+  .use i.hot { background: #d98a1f; }
+  .side { border-left: 1px solid var(--line); background: #fff; padding: 14px 16px; }
+
+  .job b { display: block; }
+  .job .meta { color: var(--sub); font-size: 12px; }
+  .job .act { display: flex; gap: 6px; margin-top: 8px; }
+  .stage { display: flex; gap: 4px; font-size: 11px; margin-top: 8px; }
+  .stage span { flex: 1; text-align: center; padding: 2px 0; border-radius: 3px;
+    background: #eef0f4; color: var(--sub); }
+  .stage span.d { background: #e3f4ea; color: var(--ok); }
+  .stage span.r { background: var(--main-soft); color: #234a94; font-weight: 600; }
+  .prow { display: flex; gap: 8px; align-items: center; padding: 8px 12px;
+    background: #fff; border-bottom: 1px solid #eef0f4; font-size: 13px; }
+  .prow.on { background: #fff7e6; }
+  .prow .grow { flex: 1; min-width: 0; }
+  .prow small { color: var(--sub); display: block; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .bdg { font-size: 11px; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
+  .bdg.c { background: #d8f0e2; color: var(--ok); }
+  .bdg.cc { background: #e8f0fd; color: #234a94; }
+  .bdg.u { background: #eef0f4; color: var(--sub); }
+  .fold { padding: 8px 12px; color: var(--sub); font-size: 12px; background: #f6f7fa; }
+
+  /* 휴대폰 화면 틀 */
+  .shot.phone { flex: 0 0 300px; max-width: 300px; }
+  .shot.wide { flex: 1 1 100%; max-width: 1000px; }
+  .phone .screen, .wide .screen {
+    padding: 0; justify-content: flex-start; overflow: hidden;
+    position: relative;
+  }
+  .phone .screen { min-height: 600px; border-radius: 22px; }
+  .phone .screen.pad { padding: 20px 14px; justify-content: center; }
+  .phone .foot { flex-direction: column; gap: 6px; }
+  .top {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    background: #fff; border-bottom: 1px solid var(--line);
+  }
+  .top b { flex: 1; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%; background: #d5dcf0;
+    text-align: center; line-height: 28px; font-size: 12px; color: #33415c;
+  }
+  .band {
+    display: flex; gap: 8px; align-items: center; padding: 7px 12px;
+    background: var(--main-soft); color: #234a94; font-size: 13px;
+  }
+  .bar { flex: 1; height: 6px; border-radius: 3px; background: #c9d8f5; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--main); }
+  .tools { padding: 10px 12px 4px; }
+  .chips { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--line); border-radius: 14px; padding: 2px 10px;
+    font-size: 12px; background: #fff; color: var(--sub);
+  }
+  .chip.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .list { padding: 6px 12px 70px; }
+  .match {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin-top: 8px;
+  }
+  .match .head { display: flex; gap: 6px; align-items: baseline; }
+  .match .head b { flex: 1; }
+  .match .meta { color: var(--sub); font-size: 12px; }
+  .match .act { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+  .st { border-radius: 4px; padding: 1px 7px; font-size: 12px; white-space: nowrap; }
+  .st.done { background: #e3f4ea; color: var(--ok); font-weight: 400; }
+  .st.run { background: var(--main-soft); color: #234a94; }
+  .st.new { background: #eef0f4; color: var(--sub); }
+  .st.fail { background: var(--bad-soft); color: var(--bad); }
+  .b {
+    border-radius: 6px; padding: 5px 12px; font-size: 13px;
+    border: 1px solid var(--line); background: #fff; white-space: nowrap;
+  }
+  .b.main { background: var(--main); border-color: var(--main); color: #fff; }
+  .b.more { margin-left: auto; padding: 5px 9px; color: var(--sub); }
+  .fab {
+    position: absolute; right: 14px; bottom: 14px; border-radius: 24px;
+    padding: 11px 16px; background: var(--main); color: #fff;
+    font-weight: 600; box-shadow: 0 3px 10px rgba(0, 0, 0, .25);
+  }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; background: #fff;
+    border-radius: 16px 16px 0 0; padding: 8px 0 12px;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, .25);
+  }
+  .sheet .t { padding: 8px 16px; color: var(--sub); font-size: 12px; }
+  .sheet div.i { padding: 10px 16px; border-top: 1px solid #eef0f4; }
+  .sheet div.i.bad { color: var(--bad); }
+  .sheet div.i small { color: var(--sub); display: block; }
+  .dim { position: absolute; inset: 0; background: rgba(20, 26, 36, .45); }
+  .empty { text-align: center; color: var(--sub); padding: 90px 24px 0; }
+  .empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 6px; }
+  table.t { width: 100%; border-collapse: collapse; background: #fff; }
+  table.t th, table.t td {
+    text-align: left; padding: 9px 12px; border-bottom: 1px solid #eef0f4;
+    white-space: nowrap;
+  }
+  table.t th { color: var(--sub); font-weight: 400; font-size: 12px; }
+  table.t td.r { text-align: right; }
+  .deskbar { display: flex; gap: 8px; align-items: center; padding: 12px; }
+  .deskbar .input { flex: 0 0 240px; }
+</style>
+</head>
+<body data-view="both">
+<div id="tabs">
+  <button data-page="p1" class="on">P1 로그인</button>
+  <button data-page="p2">P2 경기 목록</button>
+  <button data-page="p3">P3 새 경기</button>
+  <button data-page="p4">P4 경기 상세</button>
+  <button data-page="p5">P5 구간 선택</button>
+  <button data-page="p6">P6 진행 상황</button>
+  <button data-page="p7">P7 재생·확인</button>
+  <button data-page="p8">P8 선수 요약</button>
+  <button data-page="p9">P9 내 설정</button>
+  <button data-page="p10">P10 관리자: 사용자</button>
+  <button data-page="p11">P11 관리자: 운영</button>
+  <div id="view"><span>보기</span>
+    <button data-view="both" class="on">둘 다</button>
+    <button data-view="phone">휴대폰</button>
+    <button data-view="desk">PC</button>
+  </div>
+  <span class="note">검토용 그림 · 동작하지 않음 · 값은 예시</span>
+</div>
+
+<section class="page on" id="p1">
+  <h1>P1 로그인</h1>
+  <p class="lead">계정은 관리자가 등록한다. 그래서 가입 화면이 없고,
+    처음 들어올 때 비밀번호를 정하는 화면이 있다.</p>
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 기본 <span>/login</span></div>
+      <div class="screen pad">
+        <div class="card">
+          <div class="brand"><b>SEOHYEON Analyzer</b>
+            <span>아이스하키 경기 영상 분석</span></div>
+          <label>메일 주소</label>
+          <div class="input ph">name@example.com</div>
+          <label>비밀번호</label>
+          <div class="input ph">비밀번호</div>
+          <div class="btn">로그인</div>
+          <div class="foot">
+            <span class="link">☑ 이 기기에서 로그인 유지</span>
+            <span class="link">비밀번호를 잊었어요</span>
+          </div>
+        </div>
+        <div class="under">계정이 없으면 팀 코치나 관리자에게 등록을
+          요청하세요.</div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 틀렸을 때</div>
+      <div class="screen pad">
+        <div class="card">
+          <div class="brand"><b>SEOHYEON Analyzer</b>
+            <span>아이스하키 경기 영상 분석</span></div>
+          <label>메일 주소</label>
+          <div class="input">parent01@example.com</div>
+          <label>비밀번호</label>
+          <div class="input err">••••••••</div>
+          <div class="msg bad">메일 주소나 비밀번호가 맞지 않습니다.
+            다섯 번 틀리면 10분 동안 로그인할 수 없습니다(2/5).</div>
+          <div class="btn">로그인</div>
+          <div class="foot">
+            <span class="link">☑ 이 기기에서 로그인 유지</span>
+            <span class="link">비밀번호를 잊었어요</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 처음 들어올 때
+        <span>관리자가 보낸 초대 주소로 열림</span></div>
+      <div class="screen pad">
+        <div class="card">
+          <div class="brand"><b>비밀번호 정하기</b>
+            <span>박학부모 님, 등록되었습니다</span></div>
+          <div class="msg info">역할: 학부모 · 올린 영상은 30일 뒤
+            지워집니다.</div>
+          <label>메일 주소</label>
+          <div class="input" style="background:#f3f5f8">parent01@example.com</div>
+          <label>새 비밀번호</label>
+          <div class="input ph">8자 이상</div>
+          <label>새 비밀번호 확인</label>
+          <div class="input ph">한 번 더</div>
+          <div class="btn">시작하기</div>
+          <div class="hint">초대 주소는 7일 동안, 한 번만 쓸 수
+            있습니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">④ 기본 <span>같은 카드를 화면 가운데에 둔다.
+        틀렸을 때와 처음 들어올 때도 카드 안은 휴대폰과 같다</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/login</span></div>
+        <div class="center">
+          <div class="card">
+            <div class="brand"><b>SEOHYEON Analyzer</b>
+              <span>아이스하키 경기 영상 분석</span></div>
+            <label>메일 주소</label>
+            <div class="input ph">name@example.com</div>
+            <label>비밀번호</label>
+            <div class="input ph">비밀번호</div>
+            <div class="btn">로그인</div>
+            <div class="foot">
+              <span class="link">☑ 이 기기에서 로그인 유지</span>
+              <span class="link">비밀번호를 잊었어요</span>
+            </div>
+          </div>
+          <div class="under">계정이 없으면 팀 코치나 관리자에게 등록을
+            요청하세요.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>로그인하면 경기 목록(P2)으로 간다. 관리자도 같다(관리자 화면은
+        계정 메뉴에서).</li>
+      <li>틀렸을 때 메일과 비밀번호 중 어느 쪽이 틀렸는지 알려 주지
+        않는다.</li>
+      <li>"비밀번호를 잊었어요"는 메일로 다시 정하는 주소를 보낸다.
+        메일 보내기가 준비되기 전에는 관리자가 P10에서 초대 주소를 다시
+        만들어 전한다.</li>
+      <li>사용이 중지된 계정은 "사용이 중지된 계정입니다. 관리자에게
+        문의하세요"를 보여 준다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19)</h2>
+    <ul>
+      <li><span class="done">확정</span> 로그인은 메일 + 비밀번호다.</li>
+      <li><span class="done">확정</span> 초대는 관리자가 초대 주소를
+        복사해 전한다. 메일을 보내지 않는다. 그래서 "비밀번호를
+        잊었어요"는 "관리자에게 초대 주소를 다시 받으세요"라는 안내로
+        바뀐다.</li>
+      <li><span class="done">확정</span> 휴대폰 우선이다. 모든 화면을
+        휴대폰 폭부터 그린다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p2">
+  <h1>P2 경기 목록 (첫 화면)</h1>
+  <p class="lead">전에 분석한 경기를 찾아 여는 곳이다. 내가 올린 경기와
+    나에게 공유된 경기가 함께 보인다. 휴대폰 화면이 기준이고 PC는 같은
+    내용을 표로 보여 준다.</p>
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 목록 <span>/</span></div>
+      <div class="screen">
+        <div class="top"><b>SEOHYEON Analyzer</b>
+          <span class="avatar">박</span></div>
+        <div class="band">분석 중 1건 · 63%
+          <span class="bar"><i style="width:63%"></i></span> 약 9분</div>
+        <div class="tools">
+          <div class="input ph">경기·팀·대회 이름으로 찾기</div>
+          <div class="chips">
+            <span class="chip on">전체 4</span>
+            <span class="chip">내가 올린 2</span>
+            <span class="chip">공유받은 2</span>
+            <span class="chip">분석 중 1</span>
+            <span class="chip">대회 ▾</span>
+          </div>
+        </div>
+        <div class="list">
+          <div class="match">
+            <div class="head"><b>레드라이언 vs 화이트샤크스</b>
+              <span class="st done">완료</span></div>
+            <div class="meta">12.19 · 폴라리스 U15 · 51분 전체 ·
+              김코치 님이 공유</div>
+            <div class="act"><span class="b main">열기</span>
+              <span class="b">선수 요약</span>
+              <span class="b more">⋯</span></div>
+          </div>
+          <div class="match">
+            <div class="head"><b>화이트샤크스 vs 발키리</b>
+              <span class="st run">분석 중 63%</span></div>
+            <div class="meta">12.12 · 한돈배 · 1피리어드 20분 · 내가
+              올림</div>
+            <div class="act"><span class="b main">진행 보기</span>
+              <span class="b">끝난 부분 열기</span>
+              <span class="b more">⋯</span></div>
+          </div>
+          <div class="match">
+            <div class="head"><b>레드라이언 vs 블루윙스</b>
+              <span class="st new">분석 전</span></div>
+            <div class="meta">12.05 · 연습 경기 · 영상 58분 · 내가
+              올림</div>
+            <div class="act"><span class="b main">구간 선택</span>
+              <span class="b more">⋯</span></div>
+          </div>
+          <div class="match">
+            <div class="head"><b>레드라이언 vs 타이거즈</b>
+              <span class="st done">완료</span></div>
+            <div class="meta">11.28 · 폴라리스 U15 · 60분 전체 ·
+              김코치 님이 공유 · 영상 지워짐</div>
+            <div class="act"><span class="b main">열기</span>
+              <span class="b">선수 요약</span>
+              <span class="b more">⋯</span></div>
+          </div>
+        </div>
+        <div class="fab">+ 새 경기</div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② ⋯ 를 눌렀을 때 <span>내가 올린 경기</span></div>
+      <div class="screen">
+        <div class="top"><b>SEOHYEON Analyzer</b>
+          <span class="avatar">박</span></div>
+        <div class="list">
+          <div class="match">
+            <div class="head"><b>화이트샤크스 vs 발키리</b>
+              <span class="st run">분석 중 63%</span></div>
+            <div class="meta">12.12 · 한돈배 · 1피리어드 20분 · 내가
+              올림</div>
+          </div>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="t">화이트샤크스 vs 발키리</div>
+          <div class="i">경기 정보·팀·로스터 고치기</div>
+          <div class="i">공유<small>지금 2명과 공유 중</small></div>
+          <div class="i">파일로 내보내기<small>분석 결과와 수정 내용.
+            영상은 들어가지 않음</small></div>
+          <div class="i bad">영상만 지우기<small>분석 결과는 남음 ·
+            1.2GB 비워짐</small></div>
+          <div class="i bad">경기 지우기<small>분석 결과와 수정 내용까지
+            모두 지움</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 경기가 하나도 없을 때</div>
+      <div class="screen">
+        <div class="top"><b>SEOHYEON Analyzer</b>
+          <span class="avatar">박</span></div>
+        <div class="empty"><b>아직 경기가 없습니다</b>
+          경기 영상을 올려 분석을 시작하거나, 코치가 경기를 공유해 주면
+          여기에 나타납니다.
+          <div class="btn" style="margin:20px 30px 0">+ 새 경기</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">④ 목록 <span>같은 내용을 표로. 둘째 줄의 ⋯ 를
+        누른 모습</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/</span></div>
+        <div class="top"><b>SEOHYEON Analyzer</b>
+          <span class="meta" style="color:var(--sub)">저장 공간
+            3.1GB / 20GB</span>
+          <span class="avatar">박</span></div>
+        <div class="band">분석 중 1건 · 화이트샤크스 vs 발키리 · 63%
+          <span class="bar"><i style="width:63%"></i></span> 약 9분
+          남음</div>
+        <div class="deskbar">
+          <span class="b main">+ 새 경기</span>
+          <div class="input ph">경기·팀·대회 이름으로 찾기</div>
+          <span class="chip on">전체 4</span>
+          <span class="chip">내가 올린 2</span>
+          <span class="chip">공유받은 2</span>
+          <span class="chip">분석 중 1</span>
+          <span class="chip">대회 ▾</span>
+        </div>
+        <table class="t">
+          <tr><th>날짜</th><th>경기</th><th>대회</th><th>분석</th>
+            <th>상태</th><th>올린 사람</th><th>영상</th><th></th></tr>
+          <tr><td>12.19</td><td><b>레드라이언 vs 화이트샤크스</b></td>
+            <td>폴라리스 U15</td><td>51분 전체</td>
+            <td><span class="st done">완료</span></td><td>김코치</td>
+            <td>~01.18</td>
+            <td class="r"><span class="b main">열기</span>
+              <span class="b">⋯</span></td></tr>
+          <tr><td>12.12</td><td><b>화이트샤크스 vs 발키리</b></td>
+            <td>한돈배</td><td>1피리어드 20분</td>
+            <td><span class="st run">분석 중 63%</span></td><td>나</td>
+            <td>~01.11</td>
+            <td class="r"><span class="b main">진행 보기</span>
+              <span class="b">⋯</span></td></tr>
+          <tr><td>12.05</td><td><b>레드라이언 vs 블루윙스</b></td>
+            <td>연습 경기</td><td>—</td>
+            <td><span class="st new">분석 전</span></td><td>나</td>
+            <td>~01.04</td>
+            <td class="r"><span class="b main">구간 선택</span>
+              <span class="b">⋯</span></td></tr>
+          <tr><td>11.28</td><td><b>레드라이언 vs 타이거즈</b></td>
+            <td>폴라리스 U15</td><td>60분 전체</td>
+            <td><span class="st done">완료</span></td><td>김코치</td>
+            <td>지워짐</td>
+            <td class="r"><span class="b main">열기</span>
+              <span class="b">⋯</span></td></tr>
+        </table>
+        <div class="menu" style="top:300px">
+          <div>경기 정보·팀·로스터 고치기</div>
+          <div>공유 <small>2명과 공유 중</small></div>
+          <div>파일로 내보내기 <small>영상 제외</small></div>
+          <hr>
+          <div class="bad">영상만 지우기 <small>1.2GB 비워짐</small></div>
+          <div class="bad">경기 지우기</div>
+        </div>
+        <div style="height:120px;background:#fff"></div>
+      </div>
+    </div>
+    <div class="shot wide">
+      <div class="cap">⑤ 경기가 하나도 없을 때</div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/</span></div>
+        <div class="top"><b>SEOHYEON Analyzer</b>
+          <span class="meta" style="color:var(--sub)">저장 공간
+            0GB / 20GB</span>
+          <span class="avatar">박</span></div>
+        <div class="empty" style="padding:50px 24px 60px">
+          <b>아직 경기가 없습니다</b>
+          경기 영상을 올려 분석을 시작하거나, 코치가 경기를 공유해 주면
+          여기에 나타납니다.
+          <div class="btn" style="margin:20px auto 0;width:200px">+ 새
+            경기</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>카드 하나가 경기 하나다. 큰 단추는 상태에 따라 바뀐다:
+        분석 전 → 구간 선택, 분석 중 → 진행 보기, 완료 → 열기(재생·확인
+        P7), 실패 → 사유 보기.</li>
+      <li>분석 중인 경기도 끝난 부분은 먼저 열 수 있다("끝난 부분
+        열기"). 팀·번호는 전체가 끝나야 최종값이다.</li>
+      <li>위쪽 파란 띠는 진행 중인 분석이 있을 때만 보이고 모든 화면에
+        같이 나온다. 누르면 진행 상황(P6)으로 간다.</li>
+      <li>⋯ 메뉴는 권한에 따라 다르다. 공유받은 경기에는 "공유",
+        "영상만 지우기", "경기 지우기"가 없다. 보기만 권한이면 "고치기"도
+        없다.</li>
+      <li>지우기 두 가지는 경기 이름을 보여 주고 한 번 더 묻는다.</li>
+      <li>"영상 지워짐"은 보관 기간이 지나 서버에서 영상이 지워진
+        경기다. 분석 결과는 남아 있어 열 수 있고, 재생 화면에서 가진
+        영상 파일을 골라 본다.</li>
+      <li>기본 순서는 경기 날짜가 최근인 것부터다. 찾기는 경기·팀·대회
+        이름을 본다.</li>
+      <li>저장 공간 사용량은 PC에서는 위쪽에, 휴대폰에서는 계정 메뉴
+        안에 둔다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19)</h2>
+    <ul>
+      <li><span class="done">확정</span> 경기 하나가 한 줄이다. 팀·대회로
+        묶지 않고 "대회"로 거르는 단추를 둔다.</li>
+      <li><span class="done">확정</span> 학부모에게는 자기가 올린 경기와
+        공유받은 경기만 보인다. "팀" 묶음은 만들지 않는다.</li>
+      <li><span class="done">확정</span> 휴대폰에서도 영상을 올릴 수
+        있다(휴대폰으로 찍은 영상이 휴대폰에 있으므로). 큰 파일이라
+        Wi-Fi를 권하는 안내를 P3에 둔다.</li>
+      <li><span class="done">확정</span> 계정에 "내 선수"(팀·번호)를
+        등록할 수 있다(P9). 등록해 두면 "열기"가 그 선수가 골라진 채로
+        열린다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p3">
+  <h1>P3 새 경기</h1>
+  <p class="lead">영상을 올리고 경기 정보를 적는다. 영상이 올라가는 동안
+    정보를 적게 해서 기다리는 시간을 줄인다. 끝나면 구간 선택(P5)으로
+    간다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 영상 고르기 <span>/matches/new</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>새 경기</b></div>
+        <div class="steps"><span class="on">1 영상</span>
+          <span>2 경기 정보</span><span>3 완료</span></div>
+        <div class="body">
+          <div class="drop"><b>경기 영상을 골라 주세요</b>
+            mp4, mov · 남은 저장 공간 16.9GB
+            <div class="btn">영상 고르기</div></div>
+          <div class="msg info">영상은 보통 1GB가 넘습니다. Wi-Fi에서
+            올리기를 권합니다.</div>
+          <div class="check"><i>☑</i><span>직접 찍었거나, 찍은 사람에게
+            분석에 써도 된다는 허락을 받은 영상입니다.</span></div>
+          <div class="hint" style="margin-top:14px">올린 영상은 30일 뒤
+            자동으로 지워집니다. 분석 결과는 남습니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 올리는 동안 경기 정보 적기</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>새 경기</b></div>
+        <div class="steps"><span class="ok">1 영상</span>
+          <span class="on">2 경기 정보</span><span>3 완료</span></div>
+        <div class="body">
+          <div class="file">
+            <div class="name">IMG_4821.mov</div>
+            <span class="bar"><i style="width:42%"></i></span>
+            <div class="info"><span>올리는 중 42% · 0.5 / 1.2GB</span>
+              <span>약 6분 · 취소</span></div>
+          </div>
+          <label>우리 팀</label>
+          <div class="input sel">레드라이언 U15</div>
+          <div class="hint">전에 쓴 팀을 고르면 색과 로스터가 따라옵니다.</div>
+          <label>상대 팀</label>
+          <div class="input ph sel">고르거나 새로 적기</div>
+          <div class="two">
+            <div><label>경기 날짜</label>
+              <div class="input">2026-12-19</div></div>
+            <div><label>대회</label>
+              <div class="input sel">폴라리스 U15</div></div>
+          </div>
+          <label>경기 이름</label>
+          <div class="input ph">레드라이언 U15 vs (상대 팀)</div>
+          <div class="btn off">다음 (올리기가 끝나면 눌러집니다)</div>
+          <div class="hint">올리는 동안 이 화면을 닫거나 휴대폰을 잠그지
+            마세요.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 올리기가 끊겼을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>새 경기</b></div>
+        <div class="steps"><span class="on">1 영상</span>
+          <span class="ok">2 경기 정보</span><span>3 완료</span></div>
+        <div class="body">
+          <div class="file stop">
+            <div class="name">IMG_4821.mov</div>
+            <span class="bar"><i style="width:42%"></i></span>
+            <div class="info"><span>42%에서 멈춤 · 0.5 / 1.2GB</span>
+              <span>연결이 끊김</span></div>
+          </div>
+          <div class="msg bad">연결이 끊겨 올리기가 멈췄습니다. 올린
+            부분은 남아 있습니다.</div>
+          <div class="btn">이어 올리기</div>
+          <div class="btn line">처음부터 다른 영상으로</div>
+          <div class="hint" style="margin-top:12px">적어 둔 경기 정보는
+            저장되어 있습니다. 나중에 경기 목록의 "올리는 중" 경기에서
+            같은 파일을 고르면 이어서 올라갑니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">④ 완료</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>새 경기</b></div>
+        <div class="steps"><span class="ok">1 영상</span>
+          <span class="ok">2 경기 정보</span>
+          <span class="on">3 완료</span></div>
+        <div class="body">
+          <div class="okbox"><div class="mark">✓</div>
+            <b>영상이 올라갔습니다</b>
+            레드라이언 U15 vs 화이트샤크스<br>
+            1920×1080 · 58분 12초 · 1.2GB</div>
+          <div class="btn">분석할 구간 고르기</div>
+          <div class="btn line">영상 전체 분석 (약 60분 예상)</div>
+          <div class="hint" style="text-align:center;margin-top:12px">
+            나중에 하려면 경기 목록에서 "구간 선택"을 누릅니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">⑤ 영상 고르기 <span>끌어다 놓을 수 있다</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/matches/new</span></div>
+        <div class="top"><span>‹ 경기 목록</span><b style="margin-left:12px">
+          새 경기</b><span class="avatar">박</span></div>
+        <div class="steps" style="max-width:520px"><span class="on">1 영상
+          </span><span>2 경기 정보</span><span>3 완료</span></div>
+        <div class="cols">
+          <div>
+            <div class="drop" style="padding:44px 14px"><b>경기 영상을
+              여기에 끌어다 놓으세요</b>
+              mp4, mov · 남은 저장 공간 16.9GB
+              <div class="btn">영상 고르기</div></div>
+            <div class="check"><i>☑</i><span>직접 찍었거나, 찍은 사람에게
+              분석에 써도 된다는 허락을 받은 영상입니다.</span></div>
+            <div class="hint" style="margin-top:10px">올린 영상은 30일 뒤
+              자동으로 지워집니다. 분석 결과는 남습니다.</div>
+          </div>
+          <div style="opacity:.45">
+            <h4>경기 정보</h4>
+            <label style="margin-top:0">우리 팀</label>
+            <div class="input ph sel">영상을 고르면 적을 수 있습니다</div>
+            <label>상대 팀</label><div class="input ph sel">&nbsp;</div>
+            <div class="two">
+              <div><label>경기 날짜</label><div class="input">&nbsp;</div></div>
+              <div><label>대회</label><div class="input sel">&nbsp;</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot wide">
+      <div class="cap">⑥ 올리는 동안 경기 정보 적기
+        <span>왼쪽이 올리기, 오른쪽이 정보. 한 화면에 같이 보인다</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/matches/new</span></div>
+        <div class="top"><span>‹ 경기 목록</span><b style="margin-left:12px">
+          새 경기</b><span class="avatar">박</span></div>
+        <div class="steps" style="max-width:520px"><span class="ok">1 영상
+          </span><span class="on">2 경기 정보</span><span>3 완료</span></div>
+        <div class="cols">
+          <div>
+            <h4>영상</h4>
+            <div class="file">
+              <div class="name">2026-12-19_polaris_u15.mp4</div>
+              <span class="bar"><i style="width:42%"></i></span>
+              <div class="info"><span>올리는 중 42% · 0.5 / 1.2GB</span>
+                <span>약 3분 남음 · 취소</span></div>
+            </div>
+            <div class="hint" style="margin-top:10px">올리는 동안 이 창을
+              닫지 마세요. 끊기면 같은 파일을 다시 골라 이어 올릴 수
+              있습니다.</div>
+          </div>
+          <div>
+            <h4>경기 정보</h4>
+            <div class="two">
+              <div><label style="margin-top:0">우리 팀</label>
+                <div class="input sel">레드라이언 U15</div></div>
+              <div><label style="margin-top:0">상대 팀</label>
+                <div class="input sel">화이트샤크스</div></div>
+            </div>
+            <div class="hint">전에 쓴 팀을 고르면 색과 로스터가
+              따라옵니다. 새 팀은 이름만 적고 나중에 채워도 됩니다.</div>
+            <div class="two">
+              <div><label>경기 날짜</label>
+                <div class="input">2026-12-19</div></div>
+              <div><label>대회</label>
+                <div class="input sel">폴라리스 U15</div></div>
+            </div>
+            <label>경기 이름</label>
+            <div class="input">레드라이언 U15 vs 화이트샤크스</div>
+            <div class="btn off">다음 (올리기가 끝나면 눌러집니다)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>영상을 고르면 바로 올리기 시작하고, 그동안 경기 정보를
+        적는다. 꼭 적어야 하는 것은 두 팀 이름과 날짜뿐이다. 경기 이름은
+        "우리 팀 vs 상대 팀"으로 저절로 채워지고 고칠 수 있다.</li>
+      <li>팀은 전에 쓴 팀에서 고른다. 고르면 그 팀의 색과 로스터가
+        따라온다. 새 팀은 이름만 적고, 색과 로스터는 경기 상세(P4)에서
+        채운다.</li>
+      <li>올리기가 끊기면 올린 부분과 적어 둔 정보가 남는다. 같은 파일을
+        다시 고르면 이어서 올라간다. 경기 목록에는 "올리는 중" 상태로
+        보인다.</li>
+      <li>고르는 즉시 막는 것: 지원하지 않는 형식, 남은 저장 공간보다 큰
+        파일. 올린 뒤 서버가 영상을 열어 보고 열 수 없으면 사유를
+        알린다.</li>
+      <li>완료 화면에서 영상 크기·길이를 보여 주고 "구간 고르기"(P5)나
+        "영상 전체 분석"으로 간다.</li>
+      <li>보관 기간(예: 30일)은 그 사용자에게 관리자가 정해 둔 값을
+        보여 준다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19)</h2>
+    <ul>
+      <li><span class="done">확정</span> 권리 확인 문구에 표시해야 올릴
+        수 있다. 정확한 문구는 이용조건 검토 때 정한다.</li>
+      <li><span class="done">확정</span> 팀(이름·색·로스터)을 저장해
+        두고 다시 쓴다. 팀을 고칠 수 있는 사람은 코치와 관리자다.</li>
+      <li><span class="done">확정</span> 크기 한도를 따로 두지 않는다.
+        계정의 남은 저장 공간까지 올릴 수 있다.</li>
+      <li><span class="done">확정</span> 완료 화면에 "영상 전체 분석"
+        단추를 둔다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p4">
+  <h1>P4 경기 상세</h1>
+  <p class="lead">경기 하나의 모든 것을 관리하는 곳이다. 분석, 팀·로스터,
+    공유, 영상 네 묶음이다. 휴대폰은 묶음을 탭으로 나누고 PC는 한 화면에
+    같이 보여 준다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 분석 <span>/matches/&lt;경기&gt;</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>경기</b>
+          <span class="avatar">박</span></div>
+        <div class="mhead"><b>레드라이언 U15 vs 화이트샤크스</b>
+          <div class="meta">2026-12-19 · 폴라리스 U15 · 김코치 님이 올림 ·
+            <span class="st done">완료</span></div>
+          <div class="act"><span class="b main">재생·확인 열기</span>
+            <span class="b">선수 요약</span><span class="b">새 분석</span>
+            <span class="b more">⋯</span></div></div>
+        <div class="seg"><span class="on">분석</span><span>팀·로스터</span><span>공유</span><span>영상</span></div>
+        <div class="body">
+          <div class="sec"><h4>분석한 구간 <span>+ 새 분석</span></h4>
+            <div class="line"><span class="grow">0:00 ~ 51:00
+              <small>12.19 17:02 · 선수 31명 · 번호 확인 24명</small></span>
+              <span class="st done">완료</span><span>⋯</span></div>
+            <div class="line"><span class="grow">10:00 ~ 15:00
+              <small>12.19 14:11 · 전체 분석에 덮임</small></span>
+              <span class="st new">안 씀</span><span>⋯</span></div>
+          </div>
+          <div class="sec"><h4>확인이 필요한 것</h4>
+            <div class="line"><span class="grow">번호를 못 읽은 사람
+              <small>재생·확인에서 직접 지정할 수 있습니다</small></span>
+              <b>118</b></div>
+            <div class="line"><span class="grow">로스터에 없는 번호
+              </span><b>3</b></div>
+          </div>
+          <div class="msg info">상대 팀 로스터가 없습니다. 넣으면 번호
+            확인이 더 정확해집니다. <b>팀·로스터 ›</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 팀·로스터</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>경기</b>
+          <span class="avatar">김</span></div>
+        <div class="seg"><span>분석</span><span class="on">팀·로스터</span><span>공유</span><span>영상</span></div>
+        <div class="body">
+          <div class="sec"><h4>우리 팀 · 레드라이언 U15 <span>고치기</span></h4>
+            <div class="line"><span class="grow">유니폼 색</span>
+              <span class="sw" style="background:#c81e28"></span>
+              <span class="link">영상에서 고르기</span></div>
+            <div class="line"><span class="num">7</span>
+              <span class="grow">김하늘</span></div>
+            <div class="line"><span class="num">17</span>
+              <span class="grow">박서준 <span class="tagg">내 선수</span></span></div>
+            <div class="line"><span class="num">30</span>
+              <span class="grow">이도윤</span><span class="tagg">골리</span></div>
+            <div class="line"><span class="num">72</span>
+              <span class="grow">최민재</span></div>
+            <div class="line"><span class="grow link">18명 모두 보기</span>
+              <span class="link">붙여 넣기</span></div>
+          </div>
+          <div class="sec"><h4>상대 팀 · 화이트샤크스 <span>고치기</span></h4>
+            <div class="line"><span class="grow">유니폼 색</span>
+              <span class="sw" style="background:#f0f0f0"></span>
+              <span class="link">영상에서 고르기</span></div>
+            <div class="line"><span class="grow" style="color:var(--sub)">
+              로스터 없음</span><span class="link">붙여 넣기</span></div>
+          </div>
+          <div class="btn line">이 설정으로 다시 묶기</div>
+          <div class="hint">팀·로스터를 고친 뒤 누르면 팀 분류와 번호
+            확인만 다시 합니다. 영상을 다시 분석하지 않습니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 로스터 붙여 넣기</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>경기</b></div>
+        <div class="dim"></div>
+        <div class="sheet" style="padding:14px 14px 16px">
+          <b>화이트샤크스 로스터</b>
+          <div class="hint">한 줄에 한 명. 번호와 이름을 띄어 적습니다.
+            골리는 끝에 G를 붙입니다.</div>
+          <div class="area" style="margin-top:8px">3 정유나
+11 한지우
+28 오세아
+31 문가은 G</div>
+          <div class="msg info">4명을 읽었습니다. 번호가 겹치는 줄은
+            없습니다.</div>
+          <div class="btn">넣기</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">④ 공유</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>경기</b>
+          <span class="avatar">김</span></div>
+        <div class="seg"><span>분석</span><span>팀·로스터</span><span class="on">공유</span><span>영상</span></div>
+        <div class="body">
+          <div class="sec"><h4>함께 보는 사람</h4>
+            <div class="line"><span class="avatar">김</span>
+              <span class="grow">김코치<small>올린 사람</small></span>
+              <span class="perm">소유</span></div>
+            <div class="line"><span class="avatar">박</span>
+              <span class="grow">박학부모<small>parent01@example.com</small></span>
+              <span class="perm">고치기 ▾</span></div>
+            <div class="line"><span class="avatar">이</span>
+              <span class="grow">이학부모<small>parent02@example.com</small></span>
+              <span class="perm">보기만 ▾</span></div>
+          </div>
+          <div class="sec"><h4>사람 더하기</h4>
+            <div class="input ph">메일 주소</div>
+            <div class="two" style="margin-top:8px">
+              <div><div class="input sel">보기만</div></div>
+              <div><div class="btn" style="margin-top:0">더하기</div></div>
+            </div>
+            <div class="hint">등록된 사용자의 메일 주소를 정확히 적어야
+              합니다.</div>
+          </div>
+          <div class="hint">고치기: 팀·번호 직접 지정. 지우기와 공유는
+            올린 사람과 관리자만 합니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">⑤ 영상</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>경기</b>
+          <span class="avatar">김</span></div>
+        <div class="seg"><span>분석</span><span>팀·로스터</span><span>공유</span><span class="on">영상</span></div>
+        <div class="body">
+          <div class="sec"><h4>영상 파일</h4>
+            <div class="line"><span class="grow">크기·길이</span>
+              1920×1080 · 51:02</div>
+            <div class="line"><span class="grow">용량</span>1.2GB</div>
+            <div class="line"><span class="grow">지워지는 날
+              <small>지워져도 분석 결과는 남습니다</small></span>
+              2027-01-18</div>
+          </div>
+          <div class="sec"><h4>화면 설정</h4>
+            <div class="line"><span class="grow">점수판 자리
+              <small>사람으로 잘못 잡지 않게 가립니다</small></span>
+              <span class="link">화면에서 지정</span></div>
+            <div class="line"><span class="grow">검은 띠</span>
+              <span style="color:var(--sub)">없음(자동)</span></div>
+          </div>
+          <div class="btn line" style="color:var(--bad);border-color:var(--bad)">
+            영상만 지우기</div>
+          <div class="btn line" style="color:var(--bad);border-color:var(--bad)">
+            경기 지우기</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">⑥ 한 화면 <span>왼쪽에 분석과 영상, 오른쪽에
+        팀·로스터와 공유</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i><span>https://(서비스 주소)/matches/1219-redlion-whitesharks</span></div>
+        <div class="top"><span>‹ 경기 목록</span><b></b>
+          <span class="avatar">김</span></div>
+        <div class="mhead"><b>레드라이언 U15 vs 화이트샤크스</b>
+          <div class="meta">2026-12-19 · 폴라리스 U15 · 김코치 님이 올림 ·
+            <span class="st done">완료</span></div>
+          <div class="act"><span class="b main">재생·확인 열기</span>
+            <span class="b">선수 요약</span><span class="b">새 분석</span>
+            <span class="b more">⋯</span></div></div>
+        <div class="grid2">
+          <div>
+            <div class="sec"><h4>분석한 구간 <span>+ 새 분석</span></h4>
+            <div class="line"><span class="grow">0:00 ~ 51:00
+              <small>12.19 17:02 · 선수 31명 · 번호 확인 24명</small></span>
+              <span class="st done">완료</span><span>⋯</span></div>
+            <div class="line"><span class="grow">10:00 ~ 15:00
+              <small>12.19 14:11 · 전체 분석에 덮임</small></span>
+              <span class="st new">안 씀</span><span>⋯</span></div>
+          </div>
+          <div class="sec"><h4>확인이 필요한 것</h4>
+            <div class="line"><span class="grow">번호를 못 읽은 사람
+              <small>재생·확인에서 직접 지정할 수 있습니다</small></span>
+              <b>118</b></div>
+            <div class="line"><span class="grow">로스터에 없는 번호
+              </span><b>3</b></div>
+          </div>
+            <div class="sec"><h4>영상 <span>영상만 지우기</span></h4>
+              <div class="line"><span class="grow">1920×1080 · 51:02 ·
+                1.2GB</span>2027-01-18에 지워짐</div>
+              <div class="line"><span class="grow">점수판 자리</span>
+                <span class="link">화면에서 지정</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="sec"><h4>우리 팀 · 레드라이언 U15
+              <span>고치기 · 붙여 넣기</span></h4>
+              <div class="line"><span class="grow">유니폼 색</span>
+                <span class="sw" style="background:#c81e28"></span>
+                <span class="link">영상에서 고르기</span></div>
+              <div class="line"><span class="num">7</span>
+              <span class="grow">김하늘</span></div>
+            <div class="line"><span class="num">17</span>
+              <span class="grow">박서준 <span class="tagg">내 선수</span></span></div>
+            <div class="line"><span class="num">30</span>
+              <span class="grow">이도윤</span><span class="tagg">골리</span></div>
+            <div class="line"><span class="num">72</span>
+              <span class="grow">최민재</span></div>
+              <div class="line"><span class="grow link">18명 모두 보기
+                </span></div>
+            </div>
+            <div class="sec"><h4>상대 팀 · 화이트샤크스
+              <span>고치기 · 붙여 넣기</span></h4>
+              <div class="line"><span class="grow">유니폼 색</span>
+                <span class="sw" style="background:#f0f0f0"></span>
+                <span class="link">영상에서 고르기</span></div>
+              <div class="line"><span class="grow" style="color:var(--sub)">
+                로스터 없음</span></div>
+            </div>
+            <div class="sec"><h4>함께 보는 사람 <span>+ 사람 더하기</span></h4>
+              <div class="line"><span class="avatar">김</span>
+              <span class="grow">김코치<small>올린 사람</small></span>
+              <span class="perm">소유</span></div>
+            <div class="line"><span class="avatar">박</span>
+              <span class="grow">박학부모<small>parent01@example.com</small></span>
+              <span class="perm">고치기 ▾</span></div>
+            <div class="line"><span class="avatar">이</span>
+              <span class="grow">이학부모<small>parent02@example.com</small></span>
+              <span class="perm">보기만 ▾</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot wide">
+      <div class="cap">⑦ 유니폼 색을 영상에서 고르기
+        <span>선수의 상의를 누르면 그 색이 들어간다. 휴대폰도 같다</span></div>
+      <div class="screen modalwrap" style="min-height:400px">
+        <div class="browser"><i></i><i></i><i></i><span>https://(서비스 주소)/matches/1219-redlion-whitesharks</span></div>
+        <div class="dim"></div>
+        <div class="modal">
+          <h4>레드라이언 U15 유니폼 색</h4>
+          <div class="frame r">
+            <i style="left:90px;top:60px;background:#c81e28"></i>
+            <i style="left:200px;top:80px;background:#f0f0f0"></i>
+            <i style="left:270px;top:50px;background:#c81e28"></i>
+            <i style="left:340px;top:90px;background:#222"></i>
+            <span class="pick" style="left:86px;top:62px"></span>
+          </div>
+          <div class="line first" style="margin-top:8px"><span class="grow">
+            고른 색</span>
+            <span class="sw" style="background:#c81e28"></span>
+            <span class="sw" style="background:#8f1a22"></span>
+            <span class="link">+ 색 더하기</span></div>
+          <div class="hint">밝은 곳과 어두운 곳에서 한 번씩 고르면 더
+            정확합니다. 다른 장면: ‹ 이전 · 다음 ›</div>
+          <div class="two" style="margin-top:4px">
+            <div><div class="btn line">취소</div></div>
+            <div><div class="btn">저장</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>위쪽 단추는 P2의 카드와 같다. 분석이 끝났으면 "재생·확인
+        열기"가 큰 단추다.</li>
+      <li>분석이 여러 개면 재생·확인은 겹치지 않는 구간을 이어서 보여
+        준다. 겹치면 최근 것을 쓰고, 덮인 분석은 "안 씀"으로 표시한다.</li>
+      <li>"확인이 필요한 것"은 사람이 손봐야 할 양을 알려 준다. 누르면
+        재생·확인(P7)이 그 사람들만 거른 채로 열린다.</li>
+      <li>팀은 저장된 팀이다. 여기서 로스터를 고치면 그 팀을 쓰는 다른
+        경기에도 반영된다. 고칠 수 없는 사람에게는 "고치기"와 "붙여
+        넣기"가 보이지 않는다.</li>
+      <li>유니폼 색은 영상 화면에서 선수의 상의를 눌러 고른다. 색 값을
+        숫자로 적게 하지 않는다. 색은 경기마다 다를 수 있어(홈·원정)
+        팀이 아니라 경기에 저장한다.</li>
+      <li>"이 설정으로 다시 묶기"는 팀 분류·번호 확인·사람 묶기만 다시
+        한다. 영상을 다시 분석하지 않는다. 사람이 직접 지정한 값은
+        그대로 남는다.</li>
+      <li>보기만 권한인 사람에게는 고치는 단추가 모두 보이지 않는다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 공유할 사람은 메일 주소를
+        정확히 적어 더한다. 사용자 목록에서 고르게 하면 학부모에게 다른
+        사용자 전체가 보이기 때문이다.</li>
+      <li><span class="assume">확정</span> 로스터 항목은 번호·이름·골리
+        여부다.</li>
+      <li><span class="assume">확정</span> 다시 묶기는 단추를 눌러야
+        한다. 고칠 때마다 저절로 돌지 않는다.</li>
+      <li><span class="assume">확정</span> 팀을 새로 만든 사람은 그 팀을
+        고칠 수 있다(코치·관리자는 모든 팀). 학부모가 올린 경기의 새
+        팀을 학부모가 채울 수 있어야 해서다.</li>
+      <li><span class="assume">확정</span> 영상 보관 연장을 요청하는
+        단추는 두지 않는다. 지워지는 날짜만 보여 주고 연장은 관리자가
+        한다(P11).</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p5">
+  <h1>P5 구간 선택</h1>
+  <p class="lead">분석할 구간을 고르고 분석을 시작한다. 처음에는 가장 쉬운
+    선택("영상 전체")을 먼저 보여 주고, 원하는 사람만 직접 고른다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 고르는 방법 <span>/matches/&lt;경기&gt;/analyze</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>분석할 구간</b></div>
+        <div class="body">
+          <div class="sec"><h4>영상 전체</h4>
+            <div class="hint" style="margin:0">58분 12초 · 약 65분 걸림</div>
+            <div class="btn">전체 분석 시작</div></div>
+          <div class="sec"><h4>구간을 직접 고르기</h4>
+            <div class="hint" style="margin:0">피리어드만, 또는 휴식
+              시간을 빼고 분석합니다. 그만큼 빨리 끝납니다.</div>
+            <div class="btn line">구간 고르기</div></div>
+          <div class="hint">분석은 서버에서 돌아갑니다. 시작한 뒤에는
+            화면을 닫아도 됩니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 구간 고르기</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>분석할 구간</b></div>
+        <div class="frame">
+          <i style="left:60px;top:70px;background:#c81e28"></i>
+          <i style="left:150px;top:55px;background:#f0f0f0"></i>
+          <i style="left:215px;top:85px;background:#c81e28"></i>
+        </div>
+        <div class="ctl"><span>▶</span><span class="grow">
+          <div class="tl"><i style="left:0;width:30%"></i>
+            <i style="left:33%;width:30%"></i><u style="left:21%"></u></div>
+          </span><span>12:31</span></div>
+        <div class="ctl"><span class="b">‹ 5초</span><span class="b">5초 ›</span>
+          <span class="grow"></span>
+          <span class="b main">여기부터</span><span class="b main">여기까지</span></div>
+        <div class="body">
+          <div class="sec"><h4>분석할 구간 <span>+ 구간 더하기</span></h4>
+            <div class="line"><span class="grow">1. 00:00 ~ 17:30
+              <small>17분 30초</small></span><span class="link">고치기</span>
+              <span>✕</span></div>
+            <div class="line"><span class="grow">2. 19:10 ~ 36:40
+              <small>17분 30초</small></span><span class="link">고치기</span>
+              <span>✕</span></div>
+          </div>
+          <div class="sec"><h4>예상</h4>
+            <div class="line"><span class="grow">분석할 길이</span>35분</div>
+            <div class="line"><span class="grow">걸리는 시간
+              <small>앞에 기다리는 분석 1건 포함</small></span>약 55분</div>
+          </div>
+          <div class="btn">분석 시작</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 이미 분석한 구간이 있을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>분석할 구간</b></div>
+        <div class="frame">
+          <i style="left:60px;top:70px;background:#c81e28"></i>
+          <i style="left:150px;top:55px;background:#f0f0f0"></i>
+          <i style="left:215px;top:85px;background:#c81e28"></i>
+        </div>
+        <div class="ctl"><span>▶</span><span class="grow">
+          <div class="tl"><i class="old" style="left:0;width:30%"></i>
+            <i style="left:33%;width:30%"></i><u style="left:40%"></u></div>
+          </span><span>23:10</span></div>
+        <div class="body">
+          <div class="msg info">초록색은 이미 분석한 구간입니다. 겹치게
+            고르면 새 결과가 그 부분을 덮습니다. 직접 지정한 팀·번호는
+            남습니다.</div>
+          <div class="sec"><h4>분석할 구간 <span>+ 구간 더하기</span></h4>
+            <div class="line"><span class="grow">1. 19:10 ~ 36:40
+              <small>17분 30초</small></span><span class="link">고치기</span>
+              <span>✕</span></div>
+          </div>
+          <div class="btn">분석 시작 (약 20분)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">④ 구간 고르기 <span>왼쪽에 영상, 오른쪽에 구간
+        목록. "영상 전체"는 오른쪽 위 단추</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/matches/1205-redlion-bluewings/analyze</span></div>
+        <div class="top"><span>‹ 레드라이언 U15 vs 블루윙스</span><b></b>
+          <span class="b">영상 전체 고르기</span>
+          <span class="avatar">박</span></div>
+        <div class="grid2">
+          <div class="w2">
+            <div class="frame r" style="height:300px">
+              <i style="left:120px;top:140px;background:#c81e28"></i>
+              <i style="left:300px;top:110px;background:#f0f0f0"></i>
+              <i style="left:430px;top:170px;background:#c81e28"></i>
+            </div>
+            <div class="tl" style="margin-top:12px">
+              <i style="left:0;width:30%"></i>
+              <i style="left:33%;width:30%"></i><u style="left:21%"></u></div>
+            <div class="line first"><span>▶</span><span>12:31 / 58:12</span>
+              <span class="grow"></span>
+              <span class="b">‹ 5초</span><span class="b">5초 ›</span>
+              <span class="b main">여기부터</span>
+              <span class="b main">여기까지</span></div>
+            <div class="hint">키보드: 스페이스 재생·멈춤, ←→ 5초 이동,
+              [ 여기부터, ] 여기까지</div>
+          </div>
+          <div>
+            <div class="sec"><h4>분석할 구간 <span>+ 구간 더하기</span></h4>
+            <div class="line"><span class="grow">1. 00:00 ~ 17:30
+              <small>17분 30초</small></span><span class="link">고치기</span>
+              <span>✕</span></div>
+            <div class="line"><span class="grow">2. 19:10 ~ 36:40
+              <small>17분 30초</small></span><span class="link">고치기</span>
+              <span>✕</span></div>
+          </div>
+          <div class="sec"><h4>예상</h4>
+            <div class="line"><span class="grow">분석할 길이</span>35분</div>
+            <div class="line"><span class="grow">걸리는 시간
+              <small>앞에 기다리는 분석 1건 포함</small></span>약 55분</div>
+          </div>
+          <div class="btn">분석 시작</div>
+            <div class="hint">분석은 서버에서 돌아갑니다. 시작한 뒤에는
+              창을 닫아도 됩니다.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>고른 구간은 재생 막대에 파란색으로, 이미 분석한 구간은
+        초록색으로 보인다.</li>
+      <li>구간은 여러 개 줄 세울 수 있다(피리어드별). 구간끼리 겹치게
+        고를 수 없다.</li>
+      <li>"여기부터"를 누르면 지금 재생 위치가 새 구간의 시작이 되고,
+        "여기까지"를 누르면 끝이 된다. "고치기"는 그 구간의 시작과 끝을
+        시각으로 직접 적는다.</li>
+      <li>걸리는 시간은 구간 길이와 서버 속도, 앞에서 기다리는 분석 수로
+        계산한 추정이다. 지금 측정으로는 영상 길이와 비슷하게 걸린다.</li>
+      <li>"분석 시작"을 누르면 진행 상황(P6)으로 간다.</li>
+      <li>영상이 서버에서 지워진 경기는 이 화면을 열 수 없다. "영상을
+        다시 올려야 합니다"를 보여 준다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 첫 화면의 기본 선택은 "영상
+        전체"다. 구간을 직접 고르는 것은 두 번째 선택이다.</li>
+      <li><span class="assume">확정</span> "등번호 읽기 끄기" 같은 분석
+        설정은 화면에 내놓지 않는다. 학부모·코치가 고를 일이 아니다.</li>
+      <li><span class="assume">확정</span> 휴식·광고 구간을 저절로
+        빼는 기능은 넣지 않는다. 아직 그런 구간을 가려내는 기능이
+        없다.</li>
+      <li><span class="assume">확정</span> 한 구간의 최소 길이는
+        10초다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p6">
+  <h1>P6 진행 상황</h1>
+  <p class="lead">분석은 서버에서 차례로 돌아간다. 이 화면은 내 분석이
+    어디까지 왔는지, 얼마나 남았는지 보여 준다. 모든 화면 위쪽의 파란 띠를
+    누르면 여기로 온다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 진행 중과 대기 <span>/jobs</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>진행 상황</b>
+          <span class="avatar">박</span></div>
+        <div class="body">
+          <div class="sec job"><b>화이트샤크스 vs 발키리</b>
+            <div class="meta">0:00 ~ 20:00 · 12.19 16:40에 시작 · 내가 시작</div>
+            <div class="stage"><span class="d">대기</span>
+              <span class="r">사람 찾기·추적</span><span>팀·번호·묶기</span>
+              <span>완료</span></div>
+            <div class="pcs"><i class="d"></i><i class="d"></i><i class="d"></i>
+              <i class="d"></i><i class="d"></i><i class="r"></i><i></i><i></i></div>
+            <div class="meta">8조각 중 5조각 끝 · 63% · 약 9분 남음</div>
+            <div class="act"><span class="b main">끝난 부분 열기</span>
+              <span class="b">취소</span></div>
+          </div>
+          <div class="sec job"><b>레드라이언 U15 vs 블루윙스</b>
+            <div class="meta">영상 전체 58분 · 12.19 16:52에 넣음 · 내가 시작</div>
+            <div class="stage"><span class="r">대기</span>
+              <span>사람 찾기·추적</span><span>팀·번호·묶기</span>
+              <span>완료</span></div>
+            <div class="meta" style="margin-top:6px">앞에 1건 · 약 9분 뒤
+              시작 · 끝나는 때 약 18:10</div>
+            <div class="act"><span class="b">취소</span></div>
+          </div>
+          <div class="hint">화면을 닫아도 분석은 계속됩니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 실패했을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>진행 상황</b>
+          <span class="avatar">박</span></div>
+        <div class="body">
+          <div class="sec job" style="border-color:var(--bad)">
+            <b>레드라이언 U15 vs 타이거즈</b>
+            <div class="meta">20:00 ~ 40:00 · 12.18 21:05에 멈춤</div>
+            <div class="msg bad">영상의 31분 부근을 읽을 수 없습니다.
+              파일이 손상되었을 수 있습니다. 앞의 4조각은 끝나
+              있습니다.</div>
+            <div class="act"><span class="b main">다시 시도</span>
+              <span class="b">끝난 부분 열기</span><span class="b">지우기</span></div>
+          </div>
+          <div class="sec"><h4>지난 분석 <span>모두 보기</span></h4>
+            <div class="line"><span class="grow">레드라이언 U15 vs
+              화이트샤크스<small>51분 전체 · 56분 걸림</small></span>
+              <span class="st done">완료</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 취소를 눌렀을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>진행 상황</b></div>
+        <div class="dim"></div>
+        <div class="sheet" style="padding:14px 14px 16px">
+          <b>분석을 멈출까요?</b>
+          <div class="hint">화이트샤크스 vs 발키리 · 0:00 ~ 20:00<br>
+            끝난 5조각(0:00 ~ 12:30)은 남고, 나중에 "다시 시도"로 이어서
+            분석할 수 있습니다.</div>
+          <div class="btn" style="background:var(--bad)">분석 멈추기</div>
+          <div class="btn line">계속 분석</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">④ 진행 상황 <span>같은 카드를 두 줄로</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/jobs</span></div>
+        <div class="top"><span>‹ 경기 목록</span><b style="margin-left:12px">
+          진행 상황</b><span class="avatar">박</span></div>
+        <div class="grid2">
+          <div><div class="sec job"><b>화이트샤크스 vs 발키리</b>
+            <div class="meta">0:00 ~ 20:00 · 12.19 16:40에 시작 · 내가 시작</div>
+            <div class="stage"><span class="d">대기</span>
+              <span class="r">사람 찾기·추적</span><span>팀·번호·묶기</span>
+              <span>완료</span></div>
+            <div class="pcs"><i class="d"></i><i class="d"></i><i class="d"></i>
+              <i class="d"></i><i class="d"></i><i class="r"></i><i></i><i></i></div>
+            <div class="meta">8조각 중 5조각 끝 · 63% · 약 9분 남음</div>
+            <div class="act"><span class="b main">끝난 부분 열기</span>
+              <span class="b">취소</span></div>
+          </div>
+          <div class="sec job"><b>레드라이언 U15 vs 블루윙스</b>
+            <div class="meta">영상 전체 58분 · 12.19 16:52에 넣음 · 내가 시작</div>
+            <div class="stage"><span class="r">대기</span>
+              <span>사람 찾기·추적</span><span>팀·번호·묶기</span>
+              <span>완료</span></div>
+            <div class="meta" style="margin-top:6px">앞에 1건 · 약 9분 뒤
+              시작 · 끝나는 때 약 18:10</div>
+            <div class="act"><span class="b">취소</span></div>
+          </div></div>
+          <div><div class="sec job" style="border-color:var(--bad)">
+            <b>레드라이언 U15 vs 타이거즈</b>
+            <div class="meta">20:00 ~ 40:00 · 12.18 21:05에 멈춤</div>
+            <div class="msg bad">영상의 31분 부근을 읽을 수 없습니다.
+              파일이 손상되었을 수 있습니다. 앞의 4조각은 끝나
+              있습니다.</div>
+            <div class="act"><span class="b main">다시 시도</span>
+              <span class="b">끝난 부분 열기</span><span class="b">지우기</span></div>
+          </div>
+            <div class="sec"><h4>지난 분석 <span>모두 보기</span></h4>
+              <div class="line"><span class="grow">레드라이언 U15 vs
+                화이트샤크스<small>51분 전체 · 56분 걸림</small></span>
+                <span class="st done">완료</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>분석은 긴 구간을 조각으로 나눠 돌린다(그림은 2분 30초씩 8조각). 조각 막대의
+        초록색은 끝난 조각, 파란색은 지금 도는 조각이다.</li>
+      <li>끝난 조각은 바로 재생·확인(P7)에서 볼 수 있다("끝난 부분
+        열기"). 팀·번호·사람 묶기는 모든 조각이 끝난 뒤 전체에 한 번
+        하므로, 그 전에는 "임시 결과"라고 표시한다.</li>
+      <li>남은 시간은 지금까지의 속도로 계산한 추정이다.</li>
+      <li>취소하거나 실패해도 끝난 조각은 남는다. "다시 시도"는 남은
+        조각만 분석한다.</li>
+      <li>실패 사유는 사용자가 할 수 있는 일과 함께 보여 준다(영상을
+        다시 올린다, 다시 시도한다, 관리자에게 알린다).</li>
+      <li>이 화면에는 내가 시작한 분석과, 나에게 공유된 경기의 분석이
+        보인다. 다른 사람의 분석은 "앞에 N건"이라는 숫자로만 보인다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 서버는 한 번에 한 경기를
+        분석하고 나머지는 넣은 순서대로 기다린다.</li>
+      <li><span class="assume">확정</span> 한 사람이 동시에 줄 세울 수
+        있는 분석은 3건까지다. 한 사람이 대기열을 다 차지하지 않게
+        한다.</li>
+      <li><span class="assume">확정</span> 분석이 끝났다는 알림은 화면의
+        상태 표시뿐이다(메일은 나중에).</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p7">
+  <h1>P7 재생·확인</h1>
+  <p class="lead">가장 자주 쓰는 화면이다. 영상 위에 사람 박스가 겹쳐
+    보이고, 사람을 고르면 그 사람이 나온 구간만 차례로 재생한다. 틀린
+    팀·번호는 여기서 직접 고친다. 지금 있는 재생 화면을 바탕으로 한다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 세로 <span>위에 영상, 아래에 사람 목록</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>레드라이언 U15 vs 화이트샤크스</b>
+          <span>⋯</span></div>
+        <div class="frame"><i class="bx sel" style="left:70px;top:70px"><em>17번 박서준</em></i>
+          <i class="bx" style="left:160px;top:50px"><em>7번</em></i>
+          <i class="bx" style="left:230px;top:85px"><em>?</em></i></div>
+        <div class="ctl"><span>▶</span><span class="grow">
+          <div class="tl" style="height:8px;margin:0"><i style="left:4%;width:2%"></i>
+            <i style="left:8%;width:3%"></i><i style="left:15%;width:1%"></i>
+            <i style="left:31%;width:2%"></i><i style="left:52%;width:3%"></i>
+            <u style="left:9%"></u></div></span>
+          <span>04:12</span><span>⛶</span></div>
+        <div class="ctl"><span class="chip on">내 선수</span>
+          <span class="chip">우리 팀</span><span class="chip">상대 팀</span>
+          <span class="chip">전체</span></div>
+        <div class="prow on"><span class="dot" style="background:#ffb020"></span>
+          <span class="grow"><b>레드라이언 17번 박서준</b>
+            <span class="tagg">내 선수</span>
+            <small>구간 14개 · 6분 12초</small></span>
+          <span class="bdg c">확정</span></div>
+        <div class="prow"><span class="dot" style="background:#19b36b"></span>
+          <span class="grow">레드라이언 7번 김하늘
+            <small>구간 11개 · 5분 40초</small></span>
+          <span class="bdg cc">확정 후보</span></div>
+        <div class="prow"><span class="dot" style="background:#3f7bf0"></span>
+          <span class="grow">화이트샤크스 28번
+            <small>구간 9개 · 4분 05초</small></span>
+          <span class="bdg cc">확정 후보</span></div>
+        <div class="fold">번호를 못 읽은 사람 118명 ▾</div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 사람을 골랐을 때 <span>구간과 직접 지정</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>레드라이언 U15 vs 화이트샤크스</b>
+          <span>⋯</span></div>
+        <div class="frame"><i class="bx sel" style="left:70px;top:70px"><em>17번 박서준</em></i>
+          <i class="bx" style="left:160px;top:50px"><em>7번</em></i>
+          <i class="bx" style="left:230px;top:85px"><em>?</em></i></div>
+        <div class="ctl"><span class="b">‹ 이전 구간</span>
+          <span class="grow" style="text-align:center">2 / 14</span>
+          <span class="b">다음 구간 ›</span></div>
+        <div class="body">
+          <div class="sec"><h4>레드라이언 17번 박서준 <span>구간 14개</span></h4>
+            <div class="line"><span class="grow">1. 02:14 ~ 02:41</span>
+              <span class="bdg c">확정</span></div>
+            <div class="line" style="background:#fff7e6"><span class="grow">
+              <b>2. 04:03 ~ 04:37</b> · 재생 중</span>
+              <span class="bdg c">확정</span></div>
+            <div class="line"><span class="grow">3. 07:50 ~ 08:02</span>
+              <span class="bdg cc">확정 후보</span></div>
+            <div class="line"><span class="grow link">나머지 11개 보기</span></div>
+          </div>
+          <div class="sec"><h4>직접 지정</h4>
+            <div class="two">
+              <div><div class="input sel">레드라이언 U15</div></div>
+              <div><div class="input sel">17 박서준</div></div>
+            </div>
+            <div class="two" style="margin-top:8px">
+              <div><div class="btn" style="margin-top:0">지정</div></div>
+              <div><div class="btn line" style="margin-top:0">지정 해제</div></div>
+            </div>
+            <div class="hint">박학부모 님이 12.19 18:20에 지정함 ·
+              <span class="link">이력</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 가로 전체 화면 <span>휴대폰을 눕히면</span></div>
+      <div class="land">
+        <div class="frame"><i class="bx sel" style="left:80px;top:80px"><em>17번 박서준</em></i>
+          <i class="bx" style="left:170px;top:55px"><em>7번</em></i>
+          <i class="bx" style="left:240px;top:95px"><em>?</em></i>
+          <div class="ovl"><span>‹ 이전 구간</span><span>▶</span>
+            <span class="grow"></span><span>17번 박서준 · 2/14</span>
+            <span>다음 구간 ›</span></div>
+        </div>
+      </div>
+      <div class="hint">박스를 누르면 그 사람이 골라진다. 구간이 끝나면
+        다음 구간으로 넘어간다.</div>
+      <div class="cap" style="margin-top:18px">④ 영상이 서버에서 지워진
+        경기</div>
+      <div class="screen" style="min-height:0">
+        <div class="frame" style="background:#2a3240"></div>
+        <div class="body">
+          <div class="msg info">이 경기의 영상은 보관 기간이 지나
+            서버에서 지워졌습니다. 가지고 있는 영상 파일을 고르면 이
+            기기에서 바로 재생합니다. 올라가지 않습니다.</div>
+          <div class="btn">영상 파일 고르기</div>
+          <div class="hint">영상 없이도 사람 목록과 구간 시각은 볼 수
+            있습니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">⑤ 한 화면 <span>왼쪽에 영상, 오른쪽에 사람 목록과
+        고른 사람의 구간·직접 지정</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/matches/1219-redlion-whitesharks/view?person=17</span></div>
+        <div class="top"><span>‹ 레드라이언 U15 vs 화이트샤크스</span><b></b>
+          <span class="b">선수 요약</span><span class="b">수정 이력</span>
+          <span class="avatar">박</span></div>
+        <div class="grid2">
+          <div class="w2">
+            <div class="frame r" style="height:330px"><i class="bx sel" style="left:170px;top:170px"><em>17번 박서준</em></i>
+          <i class="bx" style="left:330px;top:120px"><em>7번</em></i>
+          <i class="bx" style="left:470px;top:190px"><em>?</em></i></div>
+            <div class="tl" style="height:10px;margin-top:10px">
+              <i style="left:4%;width:2%"></i><i style="left:8%;width:3%"></i>
+              <i style="left:15%;width:1%"></i><i style="left:31%;width:2%"></i>
+              <i style="left:52%;width:3%"></i><i style="left:70%;width:2%"></i>
+              <u style="left:9%"></u></div>
+            <div class="line first"><span>▶</span><span>04:12 / 51:02</span>
+              <span class="b">‹ 이전 구간</span><span class="b">다음 구간 ›</span>
+              <span class="grow"></span>
+              <span class="perm">구간 끝에서: 다음 구간으로 ▾</span>
+              <span class="perm">1배 ▾</span>
+              <span class="perm">☑ 고른 사람만 표시</span></div>
+            <div class="hint">재생 막대의 파란 부분이 고른 사람이 나온
+              구간이다.</div>
+          </div>
+          <div>
+            <div class="ctl" style="border:1px solid var(--line);border-radius:10px 10px 0 0">
+              <span class="chip on">내 선수</span><span class="chip">우리 팀</span>
+              <span class="chip">상대 팀</span><span class="chip">전체</span></div>
+            <div style="border:1px solid var(--line);border-top:0;margin-bottom:10px">
+              <div class="prow on"><span class="dot" style="background:#ffb020"></span>
+          <span class="grow"><b>레드라이언 17번 박서준</b>
+            <span class="tagg">내 선수</span>
+            <small>구간 14개 · 6분 12초</small></span>
+          <span class="bdg c">확정</span></div>
+        <div class="prow"><span class="dot" style="background:#19b36b"></span>
+          <span class="grow">레드라이언 7번 김하늘
+            <small>구간 11개 · 5분 40초</small></span>
+          <span class="bdg cc">확정 후보</span></div>
+        <div class="prow"><span class="dot" style="background:#3f7bf0"></span>
+          <span class="grow">화이트샤크스 28번
+            <small>구간 9개 · 4분 05초</small></span>
+          <span class="bdg cc">확정 후보</span></div>
+        <div class="fold">번호를 못 읽은 사람 118명 ▾</div></div>
+            <div class="sec"><h4>레드라이언 17번 박서준 <span>구간 14개</span></h4>
+            <div class="line"><span class="grow">1. 02:14 ~ 02:41</span>
+              <span class="bdg c">확정</span></div>
+            <div class="line" style="background:#fff7e6"><span class="grow">
+              <b>2. 04:03 ~ 04:37</b> · 재생 중</span>
+              <span class="bdg c">확정</span></div>
+            <div class="line"><span class="grow">3. 07:50 ~ 08:02</span>
+              <span class="bdg cc">확정 후보</span></div>
+            <div class="line"><span class="grow link">나머지 11개 보기</span></div>
+          </div>
+            <div class="sec"><h4>직접 지정</h4>
+            <div class="two">
+              <div><div class="input sel">레드라이언 U15</div></div>
+              <div><div class="input sel">17 박서준</div></div>
+            </div>
+            <div class="two" style="margin-top:8px">
+              <div><div class="btn" style="margin-top:0">지정</div></div>
+              <div><div class="btn line" style="margin-top:0">지정 해제</div></div>
+            </div>
+            <div class="hint">박학부모 님이 12.19 18:20에 지정함 ·
+              <span class="link">이력</span></div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>"내 선수"를 등록한 사람은 그 선수가 골라진 채로 열린다. 사람
+        목록의 맨 위에 고정된다.</li>
+      <li>사람을 고르면 그 사람의 구간만 차례로 재생한다. 구간이 끝나면
+        다음 구간으로 넘어간다(멈춤, 계속 재생으로 바꿀 수 있다).</li>
+      <li>상태는 세 가지로 보인다. <b>확정</b>은 사람이 직접 지정한
+        것이다. <b>확정 후보</b>는 자동으로 읽은 것이고 틀릴 수 있다.
+        번호를 못 읽은 사람은 접어 둔다. 자동 결과를 "확정"으로 보여
+        주지 않는다.</li>
+      <li>직접 지정은 팀과 번호를 고른다. 로스터가 있으면 번호와 이름을
+        목록에서 고르고, 없으면 번호를 적는다. 누르는 즉시 저장되고,
+        같은 팀·번호의 사람은 한 사람으로 합쳐진다.</li>
+      <li>누가 언제 지정했는지 남는다. "수정 이력"에서 되돌릴 수
+        있다.</li>
+      <li>보기만 권한이면 "직접 지정" 묶음이 보이지 않는다.</li>
+      <li>영상이 서버에서 지워진 경기는 가진 영상 파일을 골라 그
+        기기에서 재생한다. 파일은 서버로 올라가지 않는다.</li>
+      <li>영상을 잘라 만든 파일은 내려받을 수 없다(확정된 결정).</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 휴대폰에서도 팀·번호를 직접
+        지정할 수 있다.</li>
+      <li><span class="assume">확정</span> 번호를 못 읽은 사람은 기본으로
+        접어 둔다. 경기 전체에서는 수백 명이 넘기 때문이다.</li>
+      <li><span class="assume">확정</span> 다른 사람이 고친 내용은 화면을
+        다시 불러오지 않아도 몇 초 안에 반영된다.</li>
+      <li><span class="assume">확정</span> 같은 사람을 두 명이 동시에
+        고치면 나중에 누른 값이 남고, 앞 값은 이력에 남는다.</li>
+      <li><span class="assume">확정</span> 지금 재생 화면에 있는 YouTube
+        재생기는 웹서비스에서는 쓰지 않는다. 올린 영상 파일로만
+        재생한다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p8">
+  <h1>P8 선수 요약</h1>
+  <p class="lead">경기 한 개에서 선수마다 얼마나 화면에 나왔는지 표로
+    본다. 한 줄을 누르면 재생·확인(P7)이 그 선수가 골라진 채로 열린다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 선수 목록 <span>/matches/&lt;경기&gt;/players</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>선수 요약</b><span>내보내기</span></div>
+        <div class="seg"><span class="on">레드라이언 U15</span>
+          <span>화이트샤크스</span><span>그 외</span></div>
+        <div class="msg info" style="margin:8px 12px">"나온 시간"은 중계
+          화면에 잡힌 시간입니다. 출전 시간이 아닙니다.</div>
+        <div class="ctl" style="font-size:12px;color:var(--sub)">
+          <span class="grow">화면에 나온 시간이 긴 순서</span><span>정렬 ▾</span></div>
+        <div class="prow on"><span class="num">17</span>
+          <span class="grow"><b>박서준</b> <span class="tagg">내 선수</span>
+            <small>6분 12초 · 구간 14개</small></span>
+          <span class="bdg c">확정</span><span>›</span></div>
+        <div class="prow"><span class="num">7</span>
+          <span class="grow">김하늘<small>5분 40초 · 구간 11개</small></span>
+          <span class="bdg cc">확정 후보</span><span>›</span></div>
+        <div class="prow"><span class="num">72</span>
+          <span class="grow">최민재<small>4분 51초 · 구간 12개</small></span>
+          <span class="bdg cc">확정 후보</span><span>›</span></div>
+        <div class="prow"><span class="num">30</span>
+          <span class="grow">이도윤 <span class="tagg">골리</span>
+            <small>3분 02초 · 구간 6개</small></span>
+          <span class="bdg cc">확정 후보</span><span>›</span></div>
+        <div class="prow"><span class="num">9</span>
+          <span class="grow">정우진<small>아직 찾지 못함</small></span>
+          <span class="bdg u">없음</span><span></span></div>
+        <div class="fold">번호를 못 읽은 사람: 합계 21분 30초(118명).
+          재생·확인에서 지정하면 여기에 더해집니다.</div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 내보내기를 눌렀을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>선수 요약</b></div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="t">내보내기</div>
+          <div class="i">선수 요약 표 (CSV)<small>팀, 번호, 이름, 나온
+            시간, 구간 수, 상태</small></div>
+          <div class="i">선수별 구간 목록 (CSV)<small>선수마다 구간의
+            시작·끝 시각</small></div>
+          <div class="i">분석 결과 전체 (파일)<small>보관용. 다시 가져올
+            수 있음. 영상은 들어가지 않음</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">③ 표 <span>두 팀을 한 표에. 머리글을 눌러 정렬</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/matches/1219-redlion-whitesharks/players</span></div>
+        <div class="top"><span>‹ 레드라이언 U15 vs 화이트샤크스</span><b></b>
+          <span class="b">내보내기 ▾</span><span class="avatar">박</span></div>
+        <div class="deskbar"><span class="chip on">전체</span>
+          <span class="chip">레드라이언 U15</span>
+          <span class="chip">화이트샤크스</span><span class="chip">그 외</span>
+          <span class="meta" style="margin-left:auto;color:var(--sub)">분석한
+            구간 0:00 ~ 51:00</span></div>
+        <div class="msg info" style="margin:0 12px 10px">"나온 시간"은
+          중계 화면에 잡힌 시간입니다. 출전 시간(빙판 위에 있던 시간)이
+          아닙니다. 카메라가 비추지 않은 동안은 세지 못합니다.</div>
+        <table class="t">
+          <tr><th>팀</th><th>번호</th><th>이름</th><th>나온 시간 ▾</th>
+            <th>구간 수</th><th>처음</th><th>마지막</th><th>상태</th><th></th></tr>
+          <tr style="background:#fff7e6"><td>레드라이언 U15</td><td><b>17</b></td>
+            <td>박서준 <span class="tagg">내 선수</span></td><td>6분 12초</td>
+            <td>14</td><td>02:14</td><td>49:30</td>
+            <td><span class="bdg c">확정</span></td>
+            <td class="r"><span class="b">재생</span></td></tr>
+          <tr><td>레드라이언 U15</td><td><b>7</b></td><td>김하늘</td>
+            <td>5분 40초</td><td>11</td><td>00:48</td><td>50:11</td>
+            <td><span class="bdg cc">확정 후보</span></td>
+            <td class="r"><span class="b">재생</span></td></tr>
+          <tr><td>화이트샤크스</td><td><b>28</b></td><td>—</td>
+            <td>4분 05초</td><td>9</td><td>01:30</td><td>47:02</td>
+            <td><span class="bdg cc">확정 후보</span></td>
+            <td class="r"><span class="b">재생</span></td></tr>
+          <tr><td>레드라이언 U15</td><td><b>9</b></td><td>정우진</td>
+            <td>—</td><td>—</td><td>—</td><td>—</td>
+            <td><span class="bdg u">없음</span></td><td></td></tr>
+        </table>
+        <div class="fold">번호를 못 읽은 사람: 합계 21분 30초(118명).
+          재생·확인에서 지정하면 표에 더해집니다.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li><b>"나온 시간"은 중계 화면에 잡힌 시간이다. 출전 시간(빙판
+        위에 있던 시간)이 아니다.</b> 카메라가 비추지 않은 동안은 셀 수
+        없다. 화면에 이 설명을 늘 보여 준다.</li>
+      <li>번호를 못 읽은 사람의 시간은 어느 선수에게도 더해지지 않는다.
+        그래서 선수의 "나온 시간"은 실제보다 적게 나온다. 못 읽은 사람의
+        합계를 아래에 따로 보여 준다.</li>
+      <li>로스터에 있는데 한 번도 찾지 못한 선수는 "없음"으로 보여
+        준다.</li>
+      <li>한 줄을 누르면 재생·확인(P7)이 그 선수가 골라진 채로
+        열린다.</li>
+      <li>내보내기는 표와 구간 목록(CSV), 분석 결과 전체 파일이다.
+        영상이나 영상을 잘라 만든 파일은 내보내지 않는다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 항목은 팀, 번호, 이름, 나온
+        시간, 구간 수, 처음·마지막으로 나온 시각, 상태다. 득점·슈팅
+        같은 경기 기록은 없다(분석기가 만들지 않는다).</li>
+      <li><span class="assume">확정</span> 여러 경기를 합친 요약(시즌
+        합계)은 넣지 않는다. 경기 한 개 단위다.</li>
+      <li><span class="assume">확정</span> 보기만 권한인 사람도 내보낼 수
+        있다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p9">
+  <h1>P9 내 설정</h1>
+  <p class="lead">내 계정에 관한 것만 모은 화면이다. 내 선수 등록, 저장
+    공간, 비밀번호다. 계정 그림(오른쪽 위)을 누르면 열린다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 내 설정 <span>/settings</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>내 설정</b></div>
+        <div class="body"><div class="sec"><h4>내 정보</h4>
+            <div class="line"><span class="grow">이름</span>박학부모
+              <span class="link">고치기</span></div>
+            <div class="line"><span class="grow">메일 주소</span>
+              parent01@example.com</div>
+            <div class="line"><span class="grow">역할</span>학부모</div>
+          </div>
+          <div class="sec"><h4>내 선수 <span>+ 더하기</span></h4>
+            <div class="line"><span class="num">17</span>
+              <span class="grow">박서준<small>레드라이언 U15</small></span>
+              <span>✕</span></div>
+            <div class="line"><span class="num">4</span>
+              <span class="grow">박서연<small>레드라이언 U12</small></span>
+              <span>✕</span></div>
+            <div class="hint">등록한 선수가 나오는 경기는 그 선수가
+              골라진 채로 열립니다.</div>
+          </div></div>
+      </div>
+    </div>
+    <div class="shot phone phone-only">
+      <div class="cap">② 아래로 내렸을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>내 설정</b></div>
+        <div class="body"><div class="sec"><h4>저장 공간</h4>
+            <div class="use"><i style="width:16%"></i></div>
+            <div class="line first"><span class="grow">쓰는 중</span>
+              3.1GB / 20GB</div>
+            <div class="line"><span class="grow">영상 보관 기간
+              <small>관리자가 정합니다</small></span>30일</div>
+            <div class="line"><span class="grow">7일 안에 지워지는 영상
+              </span><span class="link">1개 보기</span></div>
+          </div>
+          <div class="sec"><h4>로그인</h4>
+            <div class="line"><span class="grow">비밀번호</span>
+              <span class="link">바꾸기</span></div>
+            <div class="line"><span class="grow">로그인된 기기</span>
+              <span class="link">2대 보기</span></div>
+            <div class="line"><span class="grow" style="color:var(--bad)">
+              로그아웃</span></div>
+          </div></div>
+      </div>
+    </div>
+    <div class="shot phone phone-only">
+      <div class="cap">③ 내 선수 더하기</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>내 설정</b></div>
+        <div class="dim"></div>
+        <div class="sheet" style="padding:14px 14px 16px">
+          <b>내 선수 더하기</b>
+          <label>팀</label>
+          <div class="input sel">레드라이언 U15</div>
+          <label>선수</label>
+          <div class="input sel">17 박서준</div>
+          <div class="hint">팀의 로스터에서 고릅니다. 로스터가 없는 팀은
+            번호를 직접 적습니다.</div>
+          <div class="btn">더하기</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">④ 내 설정 <span>같은 묶음을 두 줄로</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/settings</span></div>
+        <div class="top"><span>‹ 경기 목록</span><b style="margin-left:12px">
+          내 설정</b><span class="avatar">박</span></div>
+        <div class="grid2"><div><div class="sec"><h4>내 정보</h4>
+            <div class="line"><span class="grow">이름</span>박학부모
+              <span class="link">고치기</span></div>
+            <div class="line"><span class="grow">메일 주소</span>
+              parent01@example.com</div>
+            <div class="line"><span class="grow">역할</span>학부모</div>
+          </div>
+          <div class="sec"><h4>내 선수 <span>+ 더하기</span></h4>
+            <div class="line"><span class="num">17</span>
+              <span class="grow">박서준<small>레드라이언 U15</small></span>
+              <span>✕</span></div>
+            <div class="line"><span class="num">4</span>
+              <span class="grow">박서연<small>레드라이언 U12</small></span>
+              <span>✕</span></div>
+            <div class="hint">등록한 선수가 나오는 경기는 그 선수가
+              골라진 채로 열립니다.</div>
+          </div></div><div><div class="sec"><h4>저장 공간</h4>
+            <div class="use"><i style="width:16%"></i></div>
+            <div class="line first"><span class="grow">쓰는 중</span>
+              3.1GB / 20GB</div>
+            <div class="line"><span class="grow">영상 보관 기간
+              <small>관리자가 정합니다</small></span>30일</div>
+            <div class="line"><span class="grow">7일 안에 지워지는 영상
+              </span><span class="link">1개 보기</span></div>
+          </div>
+          <div class="sec"><h4>로그인</h4>
+            <div class="line"><span class="grow">비밀번호</span>
+              <span class="link">바꾸기</span></div>
+            <div class="line"><span class="grow">로그인된 기기</span>
+              <span class="link">2대 보기</span></div>
+            <div class="line"><span class="grow" style="color:var(--bad)">
+              로그아웃</span></div>
+          </div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>역할, 영상 보관 기간, 저장 한도는 보기만 한다. 관리자가
+        P10에서 정한다.</li>
+      <li>메일 주소는 로그인에 쓰므로 스스로 바꿀 수 없다. 관리자가
+        바꾼다.</li>
+      <li>"내 선수"는 팀의 로스터에서 고른다. 여러 명을 등록할 수
+        있다(형제).</li>
+      <li>관리자에게는 이 화면 아래에 "관리자 화면"으로 가는 줄이 하나
+        더 보인다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 비밀번호는 로그인한 상태에서
+        스스로 바꿀 수 있다. 잊었을 때만 관리자가 초대 주소를 다시
+        준다.</li>
+      <li><span class="assume">확정</span> 코치도 "내 선수"를 등록할 수
+        있다(쓰지 않아도 된다).</li>
+      <li><span class="assume">확정</span> 계정을 스스로 없애는 기능은
+        두지 않는다. 관리자에게 요청한다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p10">
+  <h1>P10 관리자: 사용자</h1>
+  <p class="lead">관리자만 본다. 사용자를 등록하고, 사용자마다 영상 보관
+    기간과 저장 한도를 정한다. 초대 주소를 만들어 복사해 전한다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 사용자 목록 <span>/admin/users</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>사용자</b>
+          <span class="avatar">관</span></div>
+        <div class="seg"><span class="on">사용자</span><span>운영</span></div>
+        <div class="tools"><div class="input ph">이름·메일로 찾기</div>
+          <div class="chips"><span class="chip on">전체 14</span>
+            <span class="chip">코치 3</span><span class="chip">학부모 10</span>
+            <span class="chip">초대 중 2</span></div></div>
+        <div class="list">
+          <div class="match"><div class="head"><b>김코치</b>
+            <span class="st done">사용 중</span></div>
+            <div class="meta">코치 · 영상 90일 보관 · 42GB / 200GB</div>
+            <div class="use"><i style="width:21%"></i></div></div>
+          <div class="match"><div class="head"><b>박학부모</b>
+            <span class="st done">사용 중</span></div>
+            <div class="meta">학부모 · 영상 30일 보관 · 3.1GB / 20GB</div>
+            <div class="use"><i style="width:16%"></i></div></div>
+          <div class="match"><div class="head"><b>이학부모</b>
+            <span class="st run">초대 중</span></div>
+            <div class="meta">학부모 · 영상 30일 보관 · 초대 주소 5일
+              남음</div>
+            <div class="act"><span class="b">초대 주소 복사</span></div></div>
+          <div class="match"><div class="head"><b>최학부모</b>
+            <span class="st new">중지</span></div>
+            <div class="meta">학부모 · 확인 뒤 지움 · 0GB / 5GB</div></div>
+        </div>
+        <div class="fab">+ 사용자 등록</div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">② 사용자 등록·고치기</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>사용자 등록</b></div>
+        <div class="body">
+          <label style="margin-top:0">이름</label>
+          <div class="input">박학부모</div>
+          <label>메일 주소 (로그인에 씀)</label>
+          <div class="input">parent01@example.com</div>
+          <label>역할</label>
+          <div class="input sel">학부모</div>
+          <div class="two">
+            <div><label>영상 보관 기간</label>
+              <div class="input sel">30일</div></div>
+            <div><label>저장 한도</label>
+              <div class="input sel">20GB</div></div>
+          </div>
+          <div class="hint">보관 기간: 확인이 끝나면 지움 / 7일 /
+            30일 / 90일 / 지우지 않음. 역할을 고르면 기본값이 들어가고
+            바꿀 수 있습니다.</div>
+          <div class="btn">등록하고 초대 주소 만들기</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">③ 초대 주소가 만들어졌을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>사용자 등록</b></div>
+        <div class="dim"></div>
+        <div class="sheet" style="padding:14px 14px 16px">
+          <b>박학부모 님을 등록했습니다</b>
+          <div class="hint">아래 주소를 복사해 메신저로 전해 주세요.
+            7일 동안, 한 번만 쓸 수 있습니다.</div>
+          <div class="copy" style="margin-top:8px">https://(서비스
+            주소)/invite/k3F9…x2Qa</div>
+          <div class="btn">초대 주소 복사</div>
+          <div class="btn line">닫기</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot phone phone-only">
+      <div class="cap">④ 보관 기간을 줄일 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>김코치</b></div>
+        <div class="dim"></div>
+        <div class="sheet" style="padding:14px 14px 16px">
+          <b>보관 기간을 90일 → 30일로 줄입니다</b>
+          <div class="msg bad">이미 올린 영상에도 적용하면 30일이 지난
+            영상 6개(7.4GB)가 오늘 밤 지워집니다. 분석 결과는
+            남습니다.</div>
+          <div class="btn">앞으로 올리는 영상부터 적용</div>
+          <div class="btn line" style="color:var(--bad);border-color:var(--bad)">
+            이미 올린 영상에도 적용</div>
+          <div class="btn line">취소</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">⑤ 사용자 표 <span>한 줄을 누르면 오른쪽에 고치는
+        칸이 열린다</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/admin/users</span></div>
+        <div class="top"><b>관리자</b><span class="chip on">사용자</span>
+          <span class="chip">운영</span><span class="avatar">관</span></div>
+        <div style="display:flex">
+          <div style="flex:2;min-width:0">
+            <div class="deskbar"><span class="b main">+ 사용자 등록</span>
+              <div class="input ph">이름·메일로 찾기</div>
+              <span class="chip on">전체 14</span><span class="chip">코치 3</span>
+              <span class="chip">학부모 10</span></div>
+            <table class="t">
+              <tr><th>이름</th><th>역할</th><th>영상 보관</th>
+                <th>쓰는 중 / 한도</th><th>상태</th><th>마지막 로그인</th></tr>
+              <tr><td><b>김코치</b></td><td>코치</td><td>90일</td>
+                <td>42 / 200GB</td><td><span class="st done">사용 중</span></td>
+                <td>오늘</td></tr>
+              <tr style="background:#fff7e6"><td><b>박학부모</b></td>
+                <td>학부모</td><td>30일</td><td>3.1 / 20GB</td>
+                <td><span class="st done">사용 중</span></td><td>어제</td></tr>
+              <tr><td><b>이학부모</b></td><td>학부모</td><td>30일</td>
+                <td>0 / 20GB</td><td><span class="st run">초대 중</span></td>
+                <td>—</td></tr>
+              <tr><td><b>최학부모</b></td><td>학부모</td><td>확인 뒤 지움</td>
+                <td>0 / 5GB</td><td><span class="st new">중지</span></td>
+                <td>11.02</td></tr>
+            </table>
+          </div>
+          <div class="side" style="flex:1;min-width:0">
+            <label style="margin-top:0">이름</label>
+          <div class="input">박학부모</div>
+          <label>메일 주소 (로그인에 씀)</label>
+          <div class="input">parent01@example.com</div>
+          <label>역할</label>
+          <div class="input sel">학부모</div>
+          <div class="two">
+            <div><label>영상 보관 기간</label>
+              <div class="input sel">30일</div></div>
+            <div><label>저장 한도</label>
+              <div class="input sel">20GB</div></div>
+          </div>
+          <div class="hint">보관 기간: 확인이 끝나면 지움 / 7일 /
+            30일 / 90일 / 지우지 않음. 역할을 고르면 기본값이 들어가고
+            바꿀 수 있습니다.</div>
+            <div class="btn">저장</div>
+            <div class="btn line">초대 주소 다시 만들기 (비밀번호를
+              잊었을 때)</div>
+            <div class="btn line" style="color:var(--bad);border-color:var(--bad)">
+              사용 중지</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>사용자는 스스로 가입하지 않는다. 관리자가 등록하면 초대 주소가
+        만들어지고, 관리자가 그 주소를 복사해 전한다(메일을 보내지
+        않는다).</li>
+      <li>영상 보관 기간과 저장 한도는 사용자마다 따로 정한다. 역할을
+        고르면 기본값이 들어가고 바꿀 수 있다.</li>
+      <li>보관 기간을 줄일 때는 이미 올린 영상에도 적용할지 묻고,
+        적용하면 지워질 영상 수와 용량을 먼저 보여 준다.</li>
+      <li>영상은 올린 사람의 보관 기간을 따른다. 공유받은 사람의 기간과는
+        상관없다.</li>
+      <li>비밀번호를 잊은 사용자에게는 "초대 주소 다시 만들기"로 새
+        주소를 준다. 관리자는 사용자의 비밀번호를 볼 수 없다.</li>
+      <li>사용을 중지하면 로그인이 막힌다. 그 사람이 올린 경기와 공유는
+        남는다. 경기를 지우는 것은 따로 한다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 역할별 기본값: 코치 90일·
+        200GB, 학부모 30일·20GB. <b>그림에 넣은 예시 값이다. 실제 값은
+        서버 저장 공간에 맞춰 정해야 한다.</b></li>
+      <li><span class="assume">확정</span> 관리자는 여러 명일 수 있다.
+        마지막 남은 관리자는 중지할 수 없다.</li>
+      <li><span class="assume">확정</span> 사용자를 완전히 지우는 기능은
+        두지 않고 "중지"만 둔다. 수정 이력에 이름이 남아야 하기
+        때문이다.</li>
+      <li><span class="assume">확정</span> 저장 한도를 넘으면 새 영상을
+        올릴 수 없다. 이미 있는 것은 그대로다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="page" id="p11">
+  <h1>P11 관리자: 운영</h1>
+  <p class="lead">관리자만 본다. 서버가 지금 무엇을 하고 있는지, 저장
+    공간이 얼마나 남았는지, 어떤 영상이 곧 지워지는지 한눈에 본다.</p>
+
+  <h3 class="dev phone-only">휴대폰</h3>
+  <div class="row">
+    <div class="shot phone phone-only">
+      <div class="cap">① 운영 <span>/admin/jobs</span></div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>운영</b>
+          <span class="avatar">관</span></div>
+        <div class="seg"><span>사용자</span><span class="on">운영</span></div>
+        <div class="body"><div class="tiles">
+            <div class="tile"><b>1 + 2</b><span>분석 중 + 대기</span></div>
+            <div class="tile"><b>412GB</b><span>/ 1TB 쓰는 중</span></div>
+            <div class="tile"><b>5</b><span>7일 안에 지워질 영상</span></div>
+          </div><div style="height:10px"></div><div class="sec"><h4>분석 대기열</h4>
+            <div class="line"><span class="grow">화이트샤크스 vs 발키리
+              <small>박학부모 · 0:00~20:00 · 63% · 약 9분 남음</small></span>
+              <span class="st run">분석 중</span><span>⋯</span></div>
+            <div class="line"><span class="grow">레드라이언 U15 vs 블루윙스
+              <small>박학부모 · 전체 58분 · 약 65분</small></span>
+              <span class="st new">대기 1</span><span>⋯</span></div>
+            <div class="line"><span class="grow">레드라이언 U12 vs 타이거즈
+              <small>김코치 · 전체 45분 · 약 50분</small></span>
+              <span class="st new">대기 2</span><span>⋯</span></div>
+            <div class="hint">⋯ : 맨 앞으로, 취소</div>
+          </div></div>
+      </div>
+    </div>
+    <div class="shot phone phone-only">
+      <div class="cap">② 아래로 내렸을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>운영</b>
+          <span class="avatar">관</span></div>
+        <div class="body"><div class="sec"><h4>곧 지워질 영상 <span>모두 보기</span></h4>
+            <div class="line"><span class="grow">레드라이언 U15 vs 타이거즈
+              <small>김코치 · 1.4GB · 12.22에 지워짐</small></span>
+              <span class="link">연장</span></div>
+            <div class="line"><span class="grow">화이트샤크스 vs 블루윙스
+              <small>박학부모 · 1.1GB · 12.24에 지워짐</small></span>
+              <span class="link">연장</span></div>
+          </div>
+          <div class="sec"><h4>저장 공간 많이 쓰는 사용자</h4>
+            <div class="line"><span class="grow">김코치
+              <div class="use"><i style="width:21%"></i></div></span>
+              42 / 200GB</div>
+            <div class="line"><span class="grow">정코치
+              <div class="use"><i class="hot" style="width:92%"></i></div></span>
+              184 / 200GB</div>
+          </div></div>
+      </div>
+    </div>
+    <div class="shot phone phone-only">
+      <div class="cap">③ 연장을 눌렀을 때</div>
+      <div class="screen">
+        <div class="top"><span>‹</span><b>운영</b></div>
+        <div class="dim"></div>
+        <div class="sheet" style="padding:14px 14px 16px">
+          <b>영상 보관 연장</b>
+          <div class="hint">레드라이언 U15 vs 타이거즈 · 김코치 · 1.4GB<br>
+            지금: 12.22에 지워짐</div>
+          <label>얼마나 더 둘까요</label>
+          <div class="input sel">30일 더 (2027-01-21까지)</div>
+          <div class="btn">연장</div>
+          <div class="btn line">지금 지우기</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="dev desk">PC 웹브라우저</h3>
+  <div class="row desk">
+    <div class="shot wide">
+      <div class="cap">④ 운영 <span>위에 요약, 아래 왼쪽에 대기열,
+        오른쪽에 저장 공간</span></div>
+      <div class="screen" style="min-height:0">
+        <div class="browser"><i></i><i></i><i></i>
+          <span>https://(서비스 주소)/admin/jobs</span></div>
+        <div class="top"><b>관리자</b><span class="chip">사용자</span>
+          <span class="chip on">운영</span><span class="avatar">관</span></div>
+        <div style="padding:14px 16px 0"><div class="tiles">
+            <div class="tile"><b>1 + 2</b><span>분석 중 + 대기</span></div>
+            <div class="tile"><b>412GB</b><span>/ 1TB 쓰는 중</span></div>
+            <div class="tile"><b>5</b><span>7일 안에 지워질 영상</span></div>
+          </div></div>
+        <div class="grid2"><div><div class="sec"><h4>분석 대기열</h4>
+            <div class="line"><span class="grow">화이트샤크스 vs 발키리
+              <small>박학부모 · 0:00~20:00 · 63% · 약 9분 남음</small></span>
+              <span class="st run">분석 중</span><span>⋯</span></div>
+            <div class="line"><span class="grow">레드라이언 U15 vs 블루윙스
+              <small>박학부모 · 전체 58분 · 약 65분</small></span>
+              <span class="st new">대기 1</span><span>⋯</span></div>
+            <div class="line"><span class="grow">레드라이언 U12 vs 타이거즈
+              <small>김코치 · 전체 45분 · 약 50분</small></span>
+              <span class="st new">대기 2</span><span>⋯</span></div>
+            <div class="hint">⋯ : 맨 앞으로, 취소</div>
+          </div>
+          <div class="sec"><h4>최근 실패 <span>모두 보기</span></h4>
+            <div class="line"><span class="grow">레드라이언 U15 vs 타이거즈
+              <small>김코치 · 12.18 21:05 · 영상 31분 부근을 읽을 수
+                없음</small></span><span class="st fail">실패</span></div>
+          </div></div><div><div class="sec"><h4>곧 지워질 영상 <span>모두 보기</span></h4>
+            <div class="line"><span class="grow">레드라이언 U15 vs 타이거즈
+              <small>김코치 · 1.4GB · 12.22에 지워짐</small></span>
+              <span class="link">연장</span></div>
+            <div class="line"><span class="grow">화이트샤크스 vs 블루윙스
+              <small>박학부모 · 1.1GB · 12.24에 지워짐</small></span>
+              <span class="link">연장</span></div>
+          </div>
+          <div class="sec"><h4>저장 공간 많이 쓰는 사용자</h4>
+            <div class="line"><span class="grow">김코치
+              <div class="use"><i style="width:21%"></i></div></span>
+              42 / 200GB</div>
+            <div class="line"><span class="grow">정코치
+              <div class="use"><i class="hot" style="width:92%"></i></div></span>
+              184 / 200GB</div>
+          </div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>이 화면의 규칙</h2>
+    <ul>
+      <li>대기열에는 모든 사용자의 분석이 보인다. 관리자는 순서를 맨
+        앞으로 올리거나 취소할 수 있다.</li>
+      <li>보관 기간이 지난 영상은 하루에 한 번 자동으로 지운다. 지우기
+        전 7일 동안 이 화면의 "곧 지워질 영상"에 나온다.</li>
+      <li>"연장"은 그 영상 하나의 지워지는 날짜만 미룬다. 사용자의 보관
+        기간은 바뀌지 않는다.</li>
+      <li>영상이 지워져도 분석 결과와 수정 내용은 남는다.</li>
+      <li>서버 저장 공간이 거의 차면(예: 90%) 위쪽 요약이 주황색으로
+        바뀐다.</li>
+      <li>실패한 분석은 사유와 함께 남는다. 같은 사유가 반복되면
+        분석기를 고쳐야 한다는 신호다.</li>
+    </ul>
+    <h2>정한 것 (2026-12-19 권장안대로 확정)</h2>
+    <ul>
+      <li><span class="assume">확정</span> 영상이 지워지기 전에
+        사용자에게 따로 알리지 않는다(메일은 나중에). 사용자는 경기
+        목록과 내 설정에서 지워지는 날짜를 본다.</li>
+      <li><span class="assume">확정</span> 관리자는 모든 경기를 열어 볼
+        수 있다. 문제를 확인하려면 필요하다.</li>
+      <li><span class="assume">확정</span> 서버 상태(CPU, 메모리)는 이
+        화면에 넣지 않는다. 저장 공간과 대기열만 본다.</li>
+      <li><span class="assume">확정</span> 요약의 저장 공간 크기(1TB)는
+        그림에 넣은 예시 값이다.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+  // 탭을 누르면 그 화면만 보인다.
+  const buttons = document.querySelectorAll("#tabs button[data-page]");
+  function show(id) {
+    for (const b of buttons) b.classList.toggle("on", b.dataset.page === id);
+    for (const p of document.querySelectorAll(".page")) {
+      p.classList.toggle("on", p.id === id);
+    }
+    history.replaceState(null, "", "#" + id);
+  }
+  for (const b of buttons) b.addEventListener("click", () => show(b.dataset.page));
+  // 보기 전환: 휴대폰 그림만, PC 그림만, 둘 다.
+  const views = document.querySelectorAll("#view button");
+  for (const v of views) {
+    v.addEventListener("click", () => {
+      document.body.dataset.view = v.dataset.view;
+      for (const o of views) o.classList.toggle("on", o === v);
+    });
+  }
+  if (location.hash && document.getElementById(location.hash.slice(1))) {
+    show(location.hash.slice(1));
+  }
+</script>
+</body>
+</html>
