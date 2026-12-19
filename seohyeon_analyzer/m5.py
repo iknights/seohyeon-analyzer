@@ -30,7 +30,7 @@ from .identity import (
   build_identities,
 )
 from .jersey import JerseySettings, NumberReader, vote_number
-from .m2 import run_m2
+from .m2 import run_m2, summarize_track
 from .match_config import MatchConfig
 from .match_lookup import (
   MatchLookupError,
@@ -55,7 +55,11 @@ _READ_INTERVAL_SEC = 0.2
 
 
 class _Collector:
-  """프레임마다 Track의 상의 색과 등번호 읽기 결과를 모은다."""
+  """프레임마다 Track의 상의 색과 등번호 읽기 결과를 모은다.
+
+  colors: Track 번호 → [(시각, 색 특징)],
+  reads: Track 번호 → [(시각, 번호, 점수)].
+  """
 
   def __init__(self, reader):
     self.reader = reader
@@ -69,7 +73,7 @@ class _Collector:
         continue
       feature = torso_feature(frame.image, item["box"])
       if feature is not None:
-        self.colors[track_id].append(feature)
+        self.colors[track_id].append((frame.time_sec, feature))
       if self.reader is None:
         continue
       last = self._last_read.get(track_id)
@@ -80,7 +84,78 @@ class _Collector:
       self._last_read[track_id] = frame.time_sec
       result = self.reader.read(frame.image, item["box"])
       if result is not None:
-        self.reads[track_id].append(result)
+        self.reads[track_id].append((frame.time_sec, *result))
+
+
+def split_switched_tracks(
+  tracks, colors, reads, model, settings: TeamSettings = TeamSettings(),
+  gap_sec: float = 0.25, min_frames: int = 3,
+):
+  """팀이 중간에 바뀐 Track을 그 자리에서 둘로 나눈다.
+
+  추적이 한 선수에서 다른 팀 선수로 옮겨 붙으면(겹쳐 지나갈 때 등)
+  한 Track에 두 사람이 든다. 프레임별 팀이 한 팀에서 다른 팀으로
+  넘어가는 자리를 찾아 나눈다. 같은 팀 선수끼리 바뀐 것은 색으로는
+  알 수 없어 그대로 남는다.
+
+  바뀐 자리 근처(1초 안)에 놓친 구간이 있으면 그 구간에서 나눈다.
+  colors와 reads도 같은 시각에서 나눈다. (새 Track 목록, 나눈 횟수)를
+  돌려준다. 뒤쪽 조각은 새 번호를 받고 split_from에 원래 번호를
+  적는다.
+  """
+  if model is None:
+    return tracks, 0
+  next_id = max((t["track_id"] for t in tracks), default=0) + 1
+  queue, done, splits = list(tracks), [], 0
+  while queue:
+    track = queue.pop(0)
+    track_id = track["track_id"]
+    samples = colors.get(track_id, [])
+    cut = None
+    if track["on_ice"] == ON_ICE and samples:
+      labels = team.frame_teams([f for _, f in samples], model, settings)
+      index = team.find_team_switch(labels, settings)
+      if index is not None:
+        cut = samples[index][0]
+    if cut is None:
+      done.append(track)
+      continue
+    boxes = track["boxes"]
+    # 놓친 구간: (떨어진 정도, 다시 잡힌 시각)
+    gaps = [
+      (
+        min(abs(a["time_sec"] - cut), abs(b["time_sec"] - cut)),
+        b["time_sec"],
+      )
+      for a, b in zip(boxes, boxes[1:])
+      if b["time_sec"] - a["time_sec"] > gap_sec
+    ]
+    near = [g for g in gaps if g[0] <= 1.0]
+    if near:
+      cut = min(near)[1]
+    parts = (
+      [b for b in boxes if b["time_sec"] < cut],
+      [b for b in boxes if b["time_sec"] >= cut],
+    )
+    if min(len(p) for p in parts) < min_frames:
+      done.append(track)
+      continue
+    pieces = []
+    for new_id, part in zip((track_id, next_id), parts):
+      piece = summarize_track(
+        new_id, [{**b, "scene_type": track["scene_type"]} for b in part]
+      )
+      piece["split_from"] = track.get("split_from", track_id)
+      pieces.append(piece)
+    for store in (colors, reads):
+      items = store.get(track_id, [])
+      store[track_id] = [x for x in items if x[0] < cut]
+      store[next_id] = [x for x in items if x[0] >= cut]
+    next_id += 1
+    splits += 1
+    queue = pieces + queue  # 조각 안에서 또 바뀌었는지 다시 본다
+  done.sort(key=lambda t: t["track_id"])
+  return done, splits
 
 
 def _team_names(config: MatchConfig, model) -> dict:
@@ -157,13 +232,21 @@ def run_m5(
   tracks = output["tracks"]
   on_ice = [t for t in tracks if t["on_ice"] == ON_ICE]
 
+  def features(track_id):
+    return [f for _, f in collector.colors[track_id]]
+
   # S5 팀 분류
   model = fit_teams(
-    {t["track_id"]: collector.colors[t["track_id"]] for t in on_ice},
+    {t["track_id"]: features(t["track_id"]) for t in on_ice},
     {t["track_id"]: t["end_sec"] - t["start_sec"] for t in on_ice},
     {t.key: t.colors for t in config.teams},
     team_settings,
   )
+  # 팀이 중간에 바뀐 Track(다른 선수로 옮겨 붙은 추적)을 나눈다.
+  tracks, split_count = split_switched_tracks(
+    tracks, collector.colors, collector.reads, model, team_settings
+  )
+  output["tracks"] = tracks
   rosters = {t.key: t.numbers() for t in config.teams}
   infos = []
   for track in tracks:
@@ -175,10 +258,10 @@ def run_m5(
         number_reads=0, number_votes={}, person_id=None,
       )
       continue
-    team_vote = vote_team(collector.colors[track_id], model, team_settings)
+    team_vote = vote_team(features(track_id), model, team_settings)
     # S6 등번호 인식
     number = vote_number(
-      collector.reads[track_id],
+      [(n, score) for _, n, score in collector.reads[track_id]],
       rosters.get(team_vote["team"]),
       jersey_settings,
     )
@@ -222,6 +305,7 @@ def run_m5(
   }
   output["people"] = people
   output["summary"].update(summarize(tracks, people))
+  output["summary"]["m3_team"]["tracks_split_by_team_switch"] = split_count
   (Path(out_dir) / RESULT_NAME).write_text(
     json.dumps(output, ensure_ascii=False) + "\n", encoding="utf-8"
   )

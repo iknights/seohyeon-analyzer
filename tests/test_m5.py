@@ -6,7 +6,13 @@ import yaml
 
 from seohyeon_analyzer.identity import CANDIDATE, CONFIRMED_CANDIDATE
 from seohyeon_analyzer.jersey import JerseySettings
-from seohyeon_analyzer.m5 import RESULT_NAME, main, person_label, run_m5
+from seohyeon_analyzer.m5 import (
+  RESULT_NAME,
+  main,
+  person_label,
+  run_m5,
+  split_switched_tracks,
+)
 from seohyeon_analyzer.match_config import load_match_config
 from seohyeon_analyzer.person_detector import Detection
 from seohyeon_analyzer.team import TeamSettings
@@ -183,3 +189,106 @@ def test_main_reports_missing_match(tmp_path, capsys):
   code = main([ID, "--configs", str(tmp_path / "configs")])
   assert code == 2
   assert "오류" in capsys.readouterr().err
+
+
+class LabelModel:
+  """색 특징이 [0]이면 A팀, [1]이면 B팀으로 보는 가짜 팀 묶음."""
+
+  def classify(self, feature):
+    return "A" if feature[0] < 0.5 else "B"
+
+
+A, B = [0.0], [1.0]
+
+
+def switched_track(gap=True):
+  """3초는 A팀 선수, 놓친 뒤 2초는 B팀 선수를 따라간 Track."""
+  times = [round(i / 10, 1) for i in range(30)]
+  times += [round(3.0 + (0.8 if gap else 0.0) + i / 10, 1) for i in range(20)]
+  track = {
+    "track_id": 7, "start_sec": times[0], "end_sec": times[-1],
+    "frame_count": len(times), "on_ice": "on_ice", "on_ice_ratio": 1.0,
+    "scene_type": "wide", "mean_score": 0.9, "median_height": 100.0,
+    "boxes": [
+      {"time_sec": t, "box": [100, 100, 140, 200], "score": 0.9,
+       "on_ice": "on_ice"}
+      for t in times
+    ],
+  }
+  colors = {7: [(t, A if i < 30 else B) for i, t in enumerate(times)]}
+  reads = {7: [(1.0, 9, 0.9), (2.0, 9, 0.9), (4.5, 17, 0.9)]}
+  return track, colors, reads
+
+
+SPLIT = TeamSettings(smooth_frames=1)
+
+
+def test_split_switched_track():
+  track, colors, reads = switched_track()
+  other = {**track, "track_id": 3, "on_ice": "off_ice"}
+  tracks, count = split_switched_tracks(
+    [other, track], colors, reads, LabelModel(), SPLIT
+  )
+  assert count == 1
+  assert [t["track_id"] for t in tracks] == [3, 7, 8]
+  first, second = tracks[1], tracks[2]
+  assert (first["start_sec"], first["end_sec"]) == (0.0, 2.9)
+  assert (second["start_sec"], second["end_sec"]) == (3.8, 5.7)
+  assert first["frame_count"] == 30 and second["frame_count"] == 20
+  assert first["split_from"] == 7 and second["split_from"] == 7
+  assert second["scene_type"] == "wide"
+  # 색과 번호 읽기도 같은 시각에서 나뉜다.
+  assert all(feature == A for _, feature in colors[7])
+  assert all(feature == B for _, feature in colors[8])
+  assert [n for _, n, _ in reads[7]] == [9, 9]
+  assert [n for _, n, _ in reads[8]] == [17]
+
+
+def test_split_prefers_nearby_gap():
+  track, colors, reads = switched_track()
+  # 색은 놓친 구간보다 0.5초 먼저 바뀐 것으로 보이지만 놓친 구간에서
+  # 나눈다.
+  colors[7] = [
+    (t, B if t >= 2.5 else A) for t, _ in colors[7]
+  ]
+  tracks, count = split_switched_tracks(
+    [track], colors, reads, LabelModel(), SPLIT
+  )
+  assert count == 1
+  assert tracks[0]["end_sec"] == 2.9 and tracks[1]["start_sec"] == 3.8
+
+
+def test_split_without_gap_cuts_at_switch():
+  track, colors, reads = switched_track(gap=False)
+  tracks, count = split_switched_tracks(
+    [track], colors, reads, LabelModel(), SPLIT
+  )
+  assert count == 1
+  assert tracks[0]["end_sec"] == 2.9 and tracks[1]["start_sec"] == 3.0
+
+
+def test_no_split_for_one_team_or_no_model():
+  track, colors, reads = switched_track()
+  assert split_switched_tracks([track], colors, reads, None) == (
+    [track], 0,
+  )
+  colors[7] = [(t, A) for t, _ in colors[7]]
+  tracks, count = split_switched_tracks(
+    [track], colors, reads, LabelModel(), SPLIT
+  )
+  assert count == 0 and tracks == [track]
+
+
+def test_split_twice():
+  track, colors, reads = switched_track(gap=False)
+  times = [t for t, _ in colors[7]]
+  colors[7] = [
+    (t, A if i < 15 else B if i < 32 else A)
+    for i, t in enumerate(times)
+  ]
+  tracks, count = split_switched_tracks(
+    [track], colors, reads, LabelModel(), SPLIT
+  )
+  assert count == 2
+  assert [t["frame_count"] for t in tracks] == [15, 17, 18]
+  assert [t["split_from"] for t in tracks] == [7, 7, 7]

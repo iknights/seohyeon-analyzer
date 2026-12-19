@@ -42,6 +42,9 @@ class TeamSettings:
   min_samples: int = 5
   # 투표 전에 색 특징을 고르게 할 때 보는 프레임 수(홀수)
   smooth_frames: int = 11
+  # Track 안에서 팀이 바뀐 것으로 보려면 바뀌기 전과 뒤가 각각 이만큼
+  # (프레임 수) 이어져야 한다
+  switch_min_frames: int = 10
   # 묶음 수: 두 팀과 그 외
   clusters: int = 3
 
@@ -210,6 +213,44 @@ def _smooth(features, window):
   ])
 
 
+def frame_teams(features, model: TeamModel, settings=TeamSettings()):
+  """프레임별 팀 이름 목록(색 특징을 고르게 한 뒤 분류)."""
+  return [
+    model.classify(f) for f in _smooth(features, settings.smooth_frames)
+  ]
+
+
+def find_team_switch(labels, settings=TeamSettings()) -> Optional[int]:
+  """Track 안에서 팀이 바뀌는 자리를 찾는다.
+
+  labels: 프레임별 팀 이름. 추적이 한 선수에서 다른 팀 선수로 옮겨
+  붙으면 앞쪽은 한 팀, 뒤쪽은 다른 팀으로 나온다. 그 경계의 위치 k를
+  돌려준다(앞 = labels[:k], 뒤 = labels[k:]). 없으면 None.
+
+  경계 바로 앞의 switch_min_frames장과 바로 뒤의 switch_min_frames장이
+  각각 min_vote_ratio 이상 한 팀이고 두 팀이 서로 달라야 한다.
+  "그 외"와 미상 프레임은 세지 않고 건너뛴다. 여러 번 바뀐 Track은
+  가장 또렷한 자리 하나를 돌려주므로, 나눈 조각에 다시 적용한다.
+  """
+  where = [
+    i for i, label in enumerate(labels) if label not in (OTHER, UNKNOWN)
+  ]
+  seq = [labels[i] for i in where]
+  need = settings.switch_min_frames
+  enough = settings.min_vote_ratio * need
+  best, best_score = None, 0
+  for j in range(need, len(seq) - need + 1):
+    left = Counter(seq[j - need : j])
+    right = Counter(seq[j : j + need])
+    before, before_count = left.most_common(1)[0]
+    after, after_count = right.most_common(1)[0]
+    if before == after or before_count < enough or after_count < enough:
+      continue
+    if before_count + after_count > best_score:
+      best, best_score = where[j], before_count + after_count
+  return best
+
+
 def vote_team(
   features: Sequence,
   model: Optional[TeamModel],
@@ -227,9 +268,7 @@ def vote_team(
   """
   if model is None or len(features) == 0:
     return {"team": UNKNOWN, "confidence": 0.0, "samples": len(features)}
-  votes = Counter(
-    model.classify(f) for f in _smooth(features, settings.smooth_frames)
-  )
+  votes = Counter(frame_teams(features, model, settings))
   total = len(features)
   other_ratio = votes.pop(OTHER, 0) / total
   if other_ratio >= settings.min_vote_ratio or not votes:

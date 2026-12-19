@@ -1,10 +1,13 @@
 import numpy as np
+import pytest
 
 from seohyeon_analyzer.team import (
   OTHER,
   UNKNOWN,
   TeamSettings,
+  find_team_switch,
   fit_teams,
+  frame_teams,
   torso_feature,
   vote_team,
 )
@@ -121,3 +124,37 @@ def test_vote_without_model_or_samples():
   assert vote_team(features(RED), None)["team"] == UNKNOWN
   feats, weights = tracks()
   assert vote_team([], fit_teams(feats, weights))["team"] == UNKNOWN
+
+
+def test_find_team_switch():
+  a, b, o = ["A"], ["B"], [OTHER]
+  assert find_team_switch(a * 30 + b * 20) == 30
+  # 놓친 동안의 "그 외"·미상 프레임은 세지 않는다.
+  assert find_team_switch(a * 30 + o * 5 + b * 20) in range(30, 36)
+  # 경계 근처의 섞인 프레임 몇 장은 괜찮다.
+  assert find_team_switch(a * 28 + b + a + b * 20) in (28, 29, 30)
+
+
+@pytest.mark.parametrize("labels", [
+  ["A"] * 50,  # 한 팀뿐
+  ["A"] * 40 + ["B"] * 5,  # 뒤쪽이 너무 짧다
+  ["A"] * 5 + ["B"] * 40,  # 앞쪽이 너무 짧다
+  ["A", "B"] * 25,  # 계속 섞여 있다(팀 미상)
+  ["A"] * 30 + [OTHER] * 30,  # 다른 팀으로 바뀐 것이 아니다
+  [],
+])
+def test_find_team_switch_none(labels):
+  assert find_team_switch(labels) is None
+
+
+def test_find_team_switch_settings():
+  labels = ["A"] * 6 + ["B"] * 6
+  assert find_team_switch(labels) is None
+  assert find_team_switch(labels, TeamSettings(switch_min_frames=5)) == 6
+
+
+def test_frame_teams():
+  feats, weights = tracks()
+  model = fit_teams(feats, weights)
+  labels = frame_teams(features(RED, 12) + features(WHITE, 12), model)
+  assert labels[:6] == ["A"] * 6 and labels[-6:] == ["B"] * 6
